@@ -14,11 +14,11 @@
 package cshargextcap
 
 import (
+	"context"
+	"io"
 	"log/slog"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 
 	"github.com/siemens/csharg/v2"
 	"github.com/spf13/cobra"
@@ -28,17 +28,25 @@ import (
 	"github.com/siemens/cshargextcap/cli/wireshark"
 )
 
-// notifySignals registers for signals; tests replace it to inject signals
-// without hitting Ginkgo's own SIGINT/SIGTERM handling.
-var notifySignals = signal.Notify
-
 // Capture is the workhorse: it opens the named pipe (fifo) offered by
 // Wireshark, then starts a new Capture stream using the given SharkTank client
 // and container target description. Then it lets csharg pump all packet Capture
 // data arriving from the underlying websocket connected to the capture service
 // into the Wireshark pipe.
 func Capture(cmd *cobra.Command, st csharg.SharkTank) int {
-	// Open packet stream pipe to Wireshark to feed it jucy packets...
+	return WithFifo(cmd, func(ctx context.Context, fifo io.Writer) int {
+		return CaptureTo(ctx, cmd, fifo, st)
+	})
+}
+
+// WithFifo opens the named pipe (fifo) offered by Wireshark, calls fn with it,
+// and finally closes the fifo, returning fn's exit code. The context passed to
+// fn gets cancelled upon the first SIGINT or SIGTERM.
+//
+// fn must make all requests to the capture service, as Wireshark on Windows
+// waits only a hard-coded 30s for the fifo to get opened, regardless of the
+// service timeout. Once the fifo is open, Wireshark waits without a time limit.
+func WithFifo(cmd *cobra.Command, fn func(ctx context.Context, fifo io.Writer) int) int {
 	fifoPath := wireshark.FifoPath(cmd)
 	slog.Debug("opening fifo to Wireshark", slog.String("path", fifoPath))
 	fifo, err := os.OpenFile(fifoPath, os.O_WRONLY, 0)
@@ -47,8 +55,19 @@ func Capture(cmd *cobra.Command, st csharg.SharkTank) int {
 		return 1
 	}
 	defer func() { _ = fifo.Close() }()
+	// Only now take over signal handling: until here, a signal terminates us
+	// even while being blocked in opening the fifo.
+	ctx, stop := signalContext(context.Background())
+	defer stop()
+	return fn(ctx, fifo)
+}
 
-	// Start the capture stream and wire it up to Wireshark's fifo...
+// CaptureTo starts a new capture stream from the capture target specified by
+// the CLI flags, using the given SharkTank client, and pumps the packet capture
+// data into w until the stream ends or ctx gets cancelled. When ctx gets
+// cancelled before the capture stream has started, CaptureTo returns
+// immediately without an error.
+func CaptureTo(ctx context.Context, cmd *cobra.Command, w io.Writer, st csharg.SharkTank) int {
 	targt := target.Unpack(cmd)
 	if targt == nil {
 		slog.Error("--container information missing or invalid")
@@ -66,53 +85,36 @@ func Capture(cmd *cobra.Command, st csharg.SharkTank) int {
 			slog.String("type", targt.Type),
 			slog.String("name", targt.Name)),
 		slog.String("interfaces", strings.Join(nifs, ", ")))
-	cs, err := st.Capture(fifo, targt, &csharg.CaptureOptions{
-		Nifs:                 nifs,
-		Filter:               target.CaptureFilter(cmd),
-		AvoidPromiscuousMode: target.NoPromiscuous(cmd),
-	})
+	cs, err := Await(ctx,
+		func() (csharg.CaptureStreamer, error) {
+			return st.Capture(w, targt, &csharg.CaptureOptions{
+				Nifs:                 nifs,
+				Filter:               target.CaptureFilter(cmd),
+				AvoidPromiscuousMode: target.NoPromiscuous(cmd),
+			})
+		},
+		func(cs csharg.CaptureStreamer) { _ = cs.Stop() })
 	if err != nil {
+		if ctx.Err() != nil {
+			slog.Debug("capture stopped before it started")
+			return 0
+		}
 		slog.Error("cannot start capture", xslog.Error(err))
 		return 1
 	}
+	defer func() { _ = cs.Stop() }() // be overly careful
 
-	// Wireshark on unix systems sends SIGINT upon stopping a capture and
-	// SIGTERM upon wanting to quit. We here use Debug logs as otherwise
-	// Wireshark will report the logging as errors to the user. We only accept
-	// that in case of a fatal abort when catching one of the signals twice or
-	// one after the other.
-	sigs := make(chan os.Signal, 1)
+	// Shut down the capture stream when Wireshark wants us to stop.
+	waited := make(chan struct{})
+	defer close(waited)
 	go func() {
-		fatal := false
-		for sig := range sigs {
-			switch sig {
-			case syscall.SIGINT:
-				slog.Debug("received SIGINT")
-			case syscall.SIGTERM:
-				slog.Debug("received SIGTERM")
-			}
-			if fatal {
-				// twice a signal --> immediate abort
-				slog.Error("aborting")
-				os.Exit(1)
-			}
-			fatal = true
+		select {
+		case <-ctx.Done():
 			slog.Debug("shutting down capture stream")
-			go func() {
-				_ = cs.Stop() // blocks, and is also idempotent.
-			}()
+			_ = cs.Stop() // blocks, and is also idempotent.
+		case <-waited:
 		}
 	}()
-	// As mentioned above, we unconditionally handle SIGINT and SIGTERM on all
-	// platforms. While this is currently not needed on Windows, some day it
-	// might become alive.
-	notifySignals(sigs, syscall.SIGINT, syscall.SIGTERM)
-	defer func() {
-		signal.Stop(sigs)
-		close(sigs)
-	}()
-
-	defer func() { _ = cs.Stop() }() // be overly careful
 	// ...and finally wait for the packet capture to terminate (or getting
 	// ex-term-inated).
 	if err := cs.Wait(); err != nil {
