@@ -76,8 +76,8 @@ var _ = Describe("Edgeshark capture links", func() {
 
 	It("start capturing in Wireshark", func(ctx context.Context) {
 		const name = "cshargextcap-e2e-url"
-		newTarget(ctx, name, pingScript)
 		d := newDesktop()
+		newTarget(ctx, name, pingScript)
 		handler := d.installURLHandler()
 
 		By("starting a capture from the container's details view in Edgeshark")

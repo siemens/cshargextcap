@@ -72,9 +72,23 @@ type desktop struct {
 const desktopMarker = "CSHARGEXTCAP_E2E_DESKTOP"
 
 // newDesktop starts a new desktop that gets torn down after the current spec,
-// killing all applications started on it.
+// killing all applications started on it. When running as root, newDesktop
+// skips the current spec instead, so specs should create their desktop first.
 func newDesktop() *desktop {
 	GinkgoHelper()
+	// Wireshark ignores WIRESHARK_EXTCAP_DIR when running as root (observed
+	// with Wireshark 4.6), so it never finds the plugin under test, and specs
+	// would only time out waiting for the plugin's interfaces. We don't work
+	// around this, such as by putting the plugin into the personal extcap
+	// folder of the desktop's HOME instead: root's Wireshark would then also
+	// load the system's extcap plugins, and the specs would rely on the
+	// undocumented behaviour that root's Wireshark loads personal extcap
+	// plugins at all. Running Wireshark's GUI as root is discouraged anyway,
+	// and the plugin doesn't behave differently as root, so the specs running
+	// the plugin directly sufficiently cover root.
+	if os.Geteuid() == 0 {
+		Skip("Wireshark ignores WIRESHARK_EXTCAP_DIR when running as root")
+	}
 	d := &desktop{
 		runtimeDir: tempDir(),
 		home:       tempDir(),

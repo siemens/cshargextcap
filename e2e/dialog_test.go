@@ -128,9 +128,9 @@ var _ = Describe("Wireshark's extcap options dialog", func() {
 
 	It("lists the containers and the network interfaces of the selected one", func(ctx context.Context) {
 		const name = "cshargextcap-e2e-gui"
+		d := newDesktop()
 		newTarget(ctx, name, pingScript)
 
-		d := newDesktop()
 		d.startWireshark()
 		dialog := d.openExtcapOptions("mobyshark")
 		Expect(dialog.mustFind("label", Equal("Docker host URL")).next().setText(serviceURL())).To(Succeed())
