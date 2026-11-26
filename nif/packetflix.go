@@ -143,6 +143,12 @@ func (pf *PacketflixNif) Capture(cmd *cobra.Command) int {
 				slog.Debug("capture stopped before it started")
 				return 0
 			}
+			// Without any response, capturing would fail just the same, but
+			// only after yet another full service timeout.
+			if _, ok := errors.AsType[*url.Error](err); ok {
+				slog.Error("no response from capture service", xslog.Error(err))
+				return 1
+			}
 			slog.Warn("cannot discover targets", xslog.Error(err))
 		}
 		matches := api.Targets{}

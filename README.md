@@ -267,10 +267,14 @@ flowchart TB
   is stored as URL-escaped JSON in the `--container` value. That value is
   later used to fill in the interface list and to start the capture.
 - **Capture:** [`Capture`](capturestream.go) opens Wireshark's `--fifo` for
-  writing. It then has csharg stream packets from Packetflix over a WebSocket
-  straight into that fifo. When Wireshark stops a capture it sends
-  `SIGINT`/`SIGTERM`. The first signal stops the stream cleanly, a second one
-  aborts the plugin immediately.
+  writing before it contacts the capture service, as Wireshark on Windows waits
+  only 30s for the fifo to be opened. It then has csharg stream packets from
+  Packetflix over a WebSocket straight into that fifo. The `packetflix`
+  interface first fetches the target list to complete the target information;
+  if the capture service doesn't respond at all, it gives up right away instead
+  of waiting for a second timeout. When Wireshark stops a capture it sends
+  `SIGINT`/`SIGTERM`. The first signal stops the stream cleanly, or abandons a
+  capture that hasn't started yet; a second one aborts the plugin immediately.
 
 # Contributing
 

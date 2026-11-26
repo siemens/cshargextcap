@@ -112,4 +112,30 @@ var _ = Describe("packetflix extcap nif", func() {
 		Expect(requests.Load()).To(BeZero())
 	})
 
+	DescribeTable("doesn't try to capture without any response from the capture service",
+		func(serviceURL func() string) {
+			var logs bytes.Buffer
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			Expect(pf.Capture(newTestCmd(
+				"--url="+packetflixURL(serviceURL()), "--fifo="+newFifoFile(), "--timeout=1"))).NotTo(BeZero())
+			Expect(logs.String()).To(And(
+				MatchRegexp(`level=ERROR msg="no response from capture service"`),
+				Not(ContainSubstring("cannot start capture"))))
+		},
+		Entry("when refusing connections", func() string {
+			srv := httptest.NewServer(http.NotFoundHandler())
+			srv.Close()
+			return srv.URL
+		}),
+		Entry("when not answering in time", func() string {
+			release := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				<-release
+			}))
+			DeferCleanup(srv.Close)
+			DeferCleanup(func() { close(release) })
+			return srv.URL
+		}),
+	)
+
 })
