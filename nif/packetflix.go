@@ -5,6 +5,7 @@
 package nif
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -135,30 +136,36 @@ func (pf *PacketflixNif) Capture(cmd *cobra.Command) int {
 		slog.Error("--container information missing or invalid")
 		return 1
 	}
-	targets, err := st.Targets()
-	if err != nil {
-		slog.Warn("cannot discover targets", xslog.Error(err))
-	}
-	matches := api.Targets{}
-	for _, t := range targets {
-		if captt.Name == t.Name &&
-			captt.Type == t.Type &&
-			(captt.NodeName == "" || captt.NodeName == t.NodeName) {
-			matches = append(matches, t)
+	return cshargextcap.WithFifo(cmd, func(ctx context.Context, fifo io.Writer) int {
+		targets, err := cshargextcap.Await(ctx, st.Targets, nil)
+		if err != nil {
+			if ctx.Err() != nil {
+				slog.Debug("capture stopped before it started")
+				return 0
+			}
+			slog.Warn("cannot discover targets", xslog.Error(err))
 		}
-	}
-	// Only update capture target information if exactly one match was found,
-	// otherwise don't touch the capture target information, as it must be
-	// sufficiently correctly supplied by the caller.
-	if len(matches) == 1 {
-		captt = matches[0]
-		if targetbytes, err := json.Marshal(captt); err == nil &&
-			flags.Set(target.ContainerFlagName, url.QueryEscape(string(targetbytes))) == nil {
-			slog.Debug("updating target information", slog.Any("target", captt))
+		matches := api.Targets{}
+		for _, t := range targets {
+			if captt.Name == t.Name &&
+				captt.Type == t.Type &&
+				(captt.NodeName == "" || captt.NodeName == t.NodeName) {
+				matches = append(matches, t)
+			}
 		}
-	}
-	// Eh, get us the packets, finally!
-	return cshargextcap.Capture(cmd, st)
+		// Only update capture target information if exactly one match was
+		// found, otherwise don't touch the capture target information, as it
+		// must be sufficiently correctly supplied by the caller.
+		if len(matches) == 1 {
+			captt = matches[0]
+			if targetbytes, err := json.Marshal(captt); err == nil &&
+				flags.Set(target.ContainerFlagName, url.QueryEscape(string(targetbytes))) == nil {
+				slog.Debug("updating target information", slog.Any("target", captt))
+			}
+		}
+		// Eh, get us the packets, finally!
+		return cshargextcap.CaptureTo(ctx, cmd, fifo, st)
+	})
 }
 
 // hostURL converts a packetflix: URL into the http(s) base URL of the capture

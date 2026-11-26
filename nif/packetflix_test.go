@@ -10,9 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
-	"strings"
+	"sync/atomic"
 
 	"github.com/siemens/cshargextcap/cli/target"
 
@@ -92,15 +90,26 @@ var _ = Describe("packetflix extcap nif", func() {
 			_, _ = w.Write([]byte("<html>please log in</html>"))
 		}))
 		DeferCleanup(srv.Close)
-		fifo := filepath.Join(GinkgoT().TempDir(), "fifo")
-		Expect(os.WriteFile(fifo, nil, 0o600)).To(Succeed())
 
 		var logs bytes.Buffer
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-		pfurl := "packetflix:ws://" + strings.TrimPrefix(srv.URL, "http://") + "/edgeshark/capture?container=" +
-			url.QueryEscape(`{"name":"foo","type":"docker","network-interfaces":["eth0"]}`) + "&nif=eth0"
-		Expect(pf.Capture(newTestCmd("--url="+pfurl, "--fifo="+fifo))).NotTo(BeZero())
-		Expect(logs.String()).To(MatchRegexp(`level=ERROR msg="cannot start capture" err=".*401 Unauthorized`))
+		Expect(pf.Capture(newTestCmd("--url="+packetflixURL(srv.URL), "--fifo="+newFifoFile()))).NotTo(BeZero())
+		Expect(logs.String()).To(And(
+			MatchRegexp(`level=WARN msg="cannot discover targets" err=".*401 Unauthorized`),
+			MatchRegexp(`level=ERROR msg="cannot start capture" err=".*401 Unauthorized`)))
+	})
+
+	It("opens Wireshark's fifo before contacting the capture service", func() {
+		var requests atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		DeferCleanup(srv.Close)
+
+		Expect(pf.Capture(newTestCmd(
+			"--url="+packetflixURL(srv.URL), "--fifo=/nowhere/to/be/found"))).NotTo(BeZero())
+		Expect(requests.Load()).To(BeZero())
 	})
 
 })
