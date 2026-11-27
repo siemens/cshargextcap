@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -190,7 +189,10 @@ func (d *desktop) killProcesses() {
 			continue
 		}
 		if pid, err := strconv.Atoi(filepath.Base(filepath.Dir(environ))); err == nil {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			if proc, err := os.FindProcess(pid); err == nil {
+				_ = proc.Kill()
+				_ = proc.Release()
+			}
 		}
 	}
 }

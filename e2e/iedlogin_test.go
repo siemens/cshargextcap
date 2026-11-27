@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -158,9 +157,11 @@ var askingUsername = ContainSubstring("Username:")
 func closeLogin(dialog accessible, pid int, button string) {
 	GinkgoHelper()
 	Expect(dialog.mustFind("button", Equal(button)).press()).To(Succeed())
-	Eventually(func() error { return syscall.Kill(pid, 0) }).
-		Within(10 * time.Second).ProbeEvery(100 * time.Millisecond).
-		Should(MatchError(syscall.ESRCH))
+	Eventually(func() error {
+		_, err := os.Stat(fmt.Sprintf("/proc/%d", pid))
+		return err
+	}).Within(10 * time.Second).ProbeEvery(100 * time.Millisecond).
+		Should(MatchError(os.ErrNotExist))
 }
 
 // captureAndStop waits for cli to capture packets into out, and then stops it.
