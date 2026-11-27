@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -93,6 +94,51 @@ var _ = Describe("moby extcap nif", func() {
 		Expect(moby.Capture(newTestCmd(
 			"--dockerhosturl=http://127.0.0.1:1",
 			"--fifo=/nowhere/to/be/found"))).NotTo(BeZero())
+	})
+
+	When("Edgeshark runs on an Industrial Edge device", func() {
+
+		var ied *fakeIED
+
+		BeforeEach(func() {
+			ied = newFakeIED()
+		})
+
+		It("lists the containers after logging in", func() {
+			p := &fakePrompter{}
+			var buff bytes.Buffer
+			reloadMobyContainers(newTestCmd(
+				"--extcap-reload-option=container",
+				"--dockerhosturl="+ied.URL+"/edgeshark",
+				"--showcontainers"), &buff, authenticatorWith(p))
+			Expect(buff.String()).To(MatchRegexp(`^value \{arg=10\}\{value=.+\}\{display=foo\}\{default=false\}\n$`))
+			Expect(p.requests.Load()).To(Equal(int32(1)))
+		})
+
+		It("lists only a placeholder when logging in fails", func() {
+			var buff bytes.Buffer
+			reloadMobyContainers(newTestCmd(
+				"--extcap-reload-option=container",
+				"--dockerhosturl="+ied.URL+"/edgeshark",
+				"--showcontainers"), &buff, authenticatorWith(&fakePrompter{cancel: true}))
+			Expect(buff.String()).To(Equal(
+				"value {arg=10}{value=}{display=" + loginRequiredPlaceholder + "}{default=false}\n"))
+		})
+
+		It("logs in for capturing", func() {
+			p := &fakePrompter{}
+			Expect(captureMoby(newTestCmd(
+				"--dockerhosturl="+ied.URL+"/edgeshark",
+				"--fifo="+newFifoFile(),
+				"--container="+url.QueryEscape(`{"name":"foo","type":"docker","network-interfaces":["eth0"]}`)),
+				authenticatorWith(p))).NotTo(BeZero(), "as the fake device never accepts capture connections")
+			Expect(p.requests.Load()).To(Equal(int32(1)))
+			Expect(ied.edgesharkRequests()).To(Equal([]edgesharkRequest{
+				{Path: "/edgeshark/capture"},
+				{Path: "/edgeshark/capture", Token: ied.issuedToken()},
+			}))
+		})
+
 	})
 
 })

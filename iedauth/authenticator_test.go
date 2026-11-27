@@ -127,7 +127,7 @@ var _ = Describe("authenticator", func() {
 		})
 
 		It("stops when the user cancels", func(ctx SpecContext) {
-			Expect(a.Do(ctx, serviceURL, ops.op)).To(MatchError(ErrCancelled))
+			Expect(a.Do(ctx, serviceURL, ops.op)).To(And(MatchError(ErrCannotLogIn), MatchError(ErrCancelled)))
 			Expect(ops.calls()).To(Equal([]string{""}))
 		})
 
@@ -219,6 +219,7 @@ var _ = Describe("authenticator", func() {
 			ied.set(func(ied *fakeIED) { ied.status = http.StatusNotFound })
 			err := a.Do(ctx, serviceURL, ops.op)
 			Expect(Allright(errors.AsType[*csharg.StatusError](err)).StatusCode).To(Equal(http.StatusNotFound))
+			Expect(err).NotTo(MatchError(ErrCannotLogIn))
 			Expect(ops.calls()).To(Equal([]string{token}))
 			Expect(prompter.credentialRequests()).To(BeEmpty())
 			Expect(store.login(origin).AccessToken).To(Equal(token))
@@ -331,7 +332,7 @@ var _ = Describe("authenticator", func() {
 			release := Successful(lockDevice(ctx, a.LockDir, origin, time.Second))
 			defer release()
 			a.LockWait = 300 * time.Millisecond
-			Expect(a.Do(ctx, serviceURL, ops.op)).To(MatchError(ErrLoginInProgress))
+			Expect(a.Do(ctx, serviceURL, ops.op)).To(And(MatchError(ErrCannotLogIn), MatchError(ErrLoginInProgress)))
 			Expect(prompter.credentialRequests()).To(BeEmpty())
 		})
 

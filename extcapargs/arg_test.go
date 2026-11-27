@@ -13,7 +13,7 @@ var _ = Describe("fluent arg and value definitions", func() {
 
 	DescribeTable("constructs args of a specific type",
 		func(ctor func(string) ArgDef, typ string) {
-			Expect(ctor("--foo").String()).To(Equal("{call=--foo}{type=" + typ + "}"))
+			Expect(ctor("foo").String()).To(Equal("{call=--foo}{type=" + typ + "}"))
 		},
 		Entry(nil, IntegerArg, "integer"),
 		Entry(nil, UnsignedArg, "unsigned"),
@@ -34,7 +34,7 @@ var _ = Describe("fluent arg and value definitions", func() {
 	)
 
 	It("renders an arg definition in the order of the fluent calls", func() {
-		Expect(SelectorArg("--foo").WithReload().IsRequired().
+		Expect(SelectorArg("foo").WithReload().IsRequired().
 			Display("Foo").Tooltip("all about foo").Placeholder("bar").
 			InGroup("Tab").Default(42).String()).To(Equal(
 			"{call=--foo}{type=selector}{reload=true}{required=true}" +
@@ -43,16 +43,16 @@ var _ = Describe("fluent arg and value definitions", func() {
 	})
 
 	It("replaces existing elements in place", func() {
-		Expect(StringArg("--foo").Default("a").Display("Foo").Default("b").String()).
+		Expect(StringArg("foo").Default("a").Display("Foo").Default("b").String()).
 			To(Equal("{call=--foo}{type=string}{default=b}{display=Foo}"))
 	})
 
 	It("returns the CLI flag", func() {
-		Expect(StringArg("--foo").Display("Foo").Call()).To(Equal("--foo"))
+		Expect(StringArg("foo").Display("Foo").Call()).To(Equal("--foo"))
 	})
 
 	It("doesn't modify the arg definition derived from", func() {
-		base := FlagArg("--foo").Display("Foo")
+		base := FlagArg("foo").Display("Foo")
 		derived := base.Default(true)
 		Expect(base.String()).To(Equal("{call=--foo}{type=boolflag}{display=Foo}"))
 		Expect(derived.String()).To(Equal("{call=--foo}{type=boolflag}{display=Foo}{default=true}"))

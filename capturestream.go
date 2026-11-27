@@ -29,13 +29,14 @@ import (
 )
 
 // Capture is the workhorse: it opens the named pipe (fifo) offered by
-// Wireshark, then starts a new Capture stream using the given SharkTank client
-// and container target description. Then it lets csharg pump all packet Capture
-// data arriving from the underlying websocket connected to the capture service
-// into the Wireshark pipe.
-func Capture(cmd *cobra.Command, st csharg.SharkTank) int {
+// Wireshark, then starts a new capture stream from the capture service svc,
+// logging in as necessary, and for the container target described by the CLI
+// flags. Then it lets csharg pump all packet capture data arriving from the
+// underlying websocket connected to the capture service into the Wireshark
+// pipe.
+func Capture(cmd *cobra.Command, svc *CaptureService) int {
 	return WithFifo(cmd, func(ctx context.Context, fifo io.Writer) int {
-		return CaptureTo(ctx, cmd, fifo, st)
+		return CaptureTo(ctx, cmd, fifo, svc)
 	})
 }
 
@@ -57,17 +58,17 @@ func WithFifo(cmd *cobra.Command, fn func(ctx context.Context, fifo io.Writer) i
 	defer func() { _ = fifo.Close() }()
 	// Only now take over signal handling: until here, a signal terminates us
 	// even while being blocked in opening the fifo.
-	ctx, stop := signalContext(context.Background())
+	ctx, stop := SignalContext(context.Background())
 	defer stop()
 	return fn(ctx, fifo)
 }
 
 // CaptureTo starts a new capture stream from the capture target specified by
-// the CLI flags, using the given SharkTank client, and pumps the packet capture
-// data into w until the stream ends or ctx gets cancelled. When ctx gets
-// cancelled before the capture stream has started, CaptureTo returns
-// immediately without an error.
-func CaptureTo(ctx context.Context, cmd *cobra.Command, w io.Writer, st csharg.SharkTank) int {
+// the CLI flags, using the capture service svc and logging in as necessary,
+// and pumps the packet capture data into w until the stream ends or ctx gets
+// cancelled. When ctx gets cancelled before the capture stream has started,
+// CaptureTo returns immediately without an error.
+func CaptureTo(ctx context.Context, cmd *cobra.Command, w io.Writer, svc *CaptureService) int {
 	targt := target.Unpack(cmd)
 	if targt == nil {
 		slog.Error("--container information missing or invalid")
@@ -85,15 +86,21 @@ func CaptureTo(ctx context.Context, cmd *cobra.Command, w io.Writer, st csharg.S
 			slog.String("type", targt.Type),
 			slog.String("name", targt.Name)),
 		slog.String("interfaces", strings.Join(nifs, ", ")))
-	cs, err := Await(ctx,
-		func() (csharg.CaptureStreamer, error) {
-			return st.Capture(w, targt, &csharg.CaptureOptions{
-				Nifs:                 nifs,
-				Filter:               target.CaptureFilter(cmd),
-				AvoidPromiscuousMode: target.NoPromiscuous(cmd),
-			})
-		},
-		func(cs csharg.CaptureStreamer) { _ = cs.Stop() })
+	// A failed capture handshake hasn't written anything to w yet, so starting
+	// the capture once more after logging in is safe.
+	var cs csharg.CaptureStreamer
+	err := svc.Do(ctx, func(st csharg.SharkTank) (err error) {
+		cs, err = Await(ctx,
+			func() (csharg.CaptureStreamer, error) {
+				return st.Capture(w, targt, &csharg.CaptureOptions{
+					Nifs:                 nifs,
+					Filter:               target.CaptureFilter(cmd),
+					AvoidPromiscuousMode: target.NoPromiscuous(cmd),
+				})
+			},
+			func(cs csharg.CaptureStreamer) { _ = cs.Stop() })
+		return err
+	})
 	if err != nil {
 		if ctx.Err() != nil {
 			slog.Debug("capture stopped before it started")

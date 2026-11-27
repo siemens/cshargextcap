@@ -17,6 +17,12 @@ import (
 	"github.com/thediveo/nonstd/xslog"
 )
 
+// ErrCannotLogIn wraps the reason why [Authenticator.Do] couldn't log in, such
+// as [ErrCancelled], [ErrLockedOut], or [ErrLoginInProgress]. Errors of the
+// request to the capture service itself, such as a target discovery failing
+// with 404, aren't wrapped.
+var ErrCannotLogIn = errors.New("cannot log in")
+
 // Authenticator logs in to Industrial Edge devices on demand, see
 // [Authenticator.Do]. All fields except RememberPassword must be set; the zero
 // value is invalid. Authenticator is safe for concurrent use as long as its
@@ -50,9 +56,11 @@ type Authenticator struct {
 // Do passes the stored access token for serviceURL's origin to op, if there
 // is one. If the device rejects op's request, or the stored token is about to
 // expire, Do logs in as described in the package documentation, and then runs
-// op exactly once more with the new access token. Do returns login failures,
-// such as [ErrCancelled], [ErrLockedOut], [ErrLoginInProgress], [ErrNotIED],
-// or an [UnsupportedAuthError], without running op once more.
+// op exactly once more with the new access token. If Do can't log in, it
+// returns the reason wrapped in [ErrCannotLogIn], such as [ErrCancelled] or
+// [ErrLockedOut], without running op once more. For a 401 from a host that
+// isn't an Industrial Edge device, Do returns op's error together with
+// [ErrNotIED] or an [UnsupportedAuthError]. Otherwise, Do returns op's error.
 //
 // Do calls the Prompter on the calling goroutine. As some dialogs must run on
 // the main thread, such as on macOS, call Do on the main goroutine.
@@ -145,7 +153,7 @@ func (a *Authenticator) tokenRejected(ctx context.Context, origin string, opErr 
 func (a *Authenticator) loginAndRetry(ctx context.Context, origin, failedToken string, op func(http.Header) error) error {
 	release, err := lockDevice(ctx, a.LockDir, origin, a.LockWait)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w to %s: %w", ErrCannotLogIn, origin, err)
 	}
 	// The deferred release covers failed logins; successful paths release the
 	// lock before running op, as op may take long, such as a whole capture.
@@ -162,7 +170,7 @@ func (a *Authenticator) loginAndRetry(ctx context.Context, origin, failedToken s
 	}
 	sess, err := a.login(ctx, origin, &storedrec)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w to %s: %w", ErrCannotLogIn, origin, err)
 	}
 	a.save(origin, storedrec)
 	release()

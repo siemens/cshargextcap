@@ -83,7 +83,7 @@ var _ = Describe("packetflix extcap nif", func() {
 		Expect(target.NoPromiscuous(cmd)).To(BeTrue())
 	})
 
-	It("reports a capture service behind a login-protected reverse proxy as unauthorized", func() {
+	It("stops at a login-protected reverse proxy that isn't an Industrial Edge device", func() {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/html")
 			w.WriteHeader(http.StatusUnauthorized)
@@ -95,8 +95,34 @@ var _ = Describe("packetflix extcap nif", func() {
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 		Expect(pf.Capture(newTestCmd("--url="+packetflixURL(srv.URL), "--fifo="+newFifoFile()))).NotTo(BeZero())
 		Expect(logs.String()).To(And(
-			MatchRegexp(`level=WARN msg="cannot discover targets" err=".*401 Unauthorized`),
-			MatchRegexp(`level=ERROR msg="cannot start capture" err=".*401 Unauthorized`)))
+			MatchRegexp(`level=ERROR msg="cannot discover targets" err=".*401 Unauthorized: `+
+				`host requires authentication \(not an Industrial Edge device\)`),
+			Not(ContainSubstring("cannot start capture"))))
+	})
+
+	It("logs in once for discovering targets and capturing", func() {
+		ied := newFakeIED()
+		p := &fakePrompter{}
+		Expect(capturePacketflix(newTestCmd("--url="+packetflixURL(ied.URL), "--fifo="+newFifoFile()),
+			authenticatorWith(p))).NotTo(BeZero(), "as the fake device never accepts capture connections")
+		Expect(p.requests.Load()).To(Equal(int32(1)))
+		Expect(ied.loginCount()).To(Equal(1))
+		token := ied.issuedToken()
+		Expect(ied.edgesharkRequests()).To(Equal([]edgesharkRequest{
+			{Path: "/edgeshark/discover/mobyshark"},
+			{Path: "/edgeshark/discover/mobyshark", Token: token},
+			{Path: "/edgeshark/capture", Token: token},
+		}))
+	})
+
+	It("doesn't capture when logging in fails", func() {
+		ied := newFakeIED()
+		var logs bytes.Buffer
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		Expect(capturePacketflix(newTestCmd("--url="+packetflixURL(ied.URL), "--fifo="+newFifoFile()),
+			authenticatorWith(&fakePrompter{cancel: true}))).NotTo(BeZero())
+		Expect(logs.String()).To(MatchRegexp(`level=ERROR msg="cannot discover targets" err="cannot log in to .*: login cancelled"`))
+		Expect(ied.edgesharkRequests()).To(Equal([]edgesharkRequest{{Path: "/edgeshark/discover/mobyshark"}}))
 	})
 
 	It("opens Wireshark's fifo before contacting the capture service", func() {

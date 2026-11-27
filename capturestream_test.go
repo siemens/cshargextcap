@@ -148,7 +148,7 @@ var _ = Describe("capture stream", func() {
 
 		It("fails when the capture cannot be started", func() {
 			st := &fakeSharkTank{err: errors.New("no capture for you")}
-			Expect(Capture(newTestCmd("--fifo="+fifo, container), st)).NotTo(BeZero())
+			Expect(Capture(newTestCmd("--fifo="+fifo, container), newTestCaptureService(st))).NotTo(BeZero())
 		})
 
 		It("passes the fifo, target, and capture options", func() {
@@ -156,7 +156,7 @@ var _ = Describe("capture stream", func() {
 			stream.finish()
 			st := &fakeSharkTank{stream: stream}
 			Expect(Capture(newTestCmd("--fifo="+fifo, container,
-				"--nif=eth1/eth2", "--extcap-capture-filter=tcp", "--noprom"), st)).To(BeZero())
+				"--nif=eth1/eth2", "--extcap-capture-filter=tcp", "--noprom"), newTestCaptureService(st))).To(BeZero())
 
 			Expect(st.w).To(BeAssignableToTypeOf(&os.File{}))
 			Expect(st.w.(*os.File).Name()).To(Equal(fifo))
@@ -170,7 +170,7 @@ var _ = Describe("capture stream", func() {
 			stream := newFakeStream(nil)
 			stream.finish()
 			st := &fakeSharkTank{stream: stream}
-			Expect(Capture(newTestCmd("--fifo="+fifo, container), st)).To(BeZero())
+			Expect(Capture(newTestCmd("--fifo="+fifo, container), newTestCaptureService(st))).To(BeZero())
 			Expect(st.opts.Nifs).To(ConsistOf("eth0", "lo"))
 		})
 
@@ -178,7 +178,7 @@ var _ = Describe("capture stream", func() {
 			stream := newFakeStream(errors.New("broken stream"))
 			stream.finish()
 			st := &fakeSharkTank{stream: stream}
-			Expect(Capture(newTestCmd("--fifo="+fifo, container), st)).NotTo(BeZero())
+			Expect(Capture(newTestCmd("--fifo="+fifo, container), newTestCaptureService(st))).NotTo(BeZero())
 		})
 
 		It("stops capturing when cancelled", func() {
@@ -190,7 +190,7 @@ var _ = Describe("capture stream", func() {
 			result := make(chan int)
 			go func() {
 				defer GinkgoRecover()
-				result <- CaptureTo(ctx, cmd, io.Discard, st)
+				result <- CaptureTo(ctx, cmd, io.Discard, newTestCaptureService(st))
 			}()
 
 			Consistently(result, "100ms").ShouldNot(Receive())
@@ -208,7 +208,7 @@ var _ = Describe("capture stream", func() {
 			result := make(chan int)
 			go func() {
 				defer GinkgoRecover()
-				result <- CaptureTo(ctx, cmd, io.Discard, st)
+				result <- CaptureTo(ctx, cmd, io.Discard, newTestCaptureService(st))
 			}()
 
 			Consistently(result, "100ms").ShouldNot(Receive())

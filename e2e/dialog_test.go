@@ -102,6 +102,7 @@ var _ = Describe("Wireshark's extcap options dialog", func() {
 			}},
 			{cfg.AdvancedTabName, []control{
 				{Role: "label", Name: "Service timeout (s)"},
+				{Role: "check box", Name: "Remember Industrial Edge device passwords"},
 			}},
 		}
 
