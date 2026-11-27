@@ -111,7 +111,37 @@ you again. The entries are named after the device, such as
 
 Without a usable keychain, such as on a Linux system without desktop keyring,
 the plugin keeps logins only until it ends. As Wireshark starts the plugin
-anew for every refresh and capture, you're then asked each time.
+anew for every refresh and capture, you're then asked each time, and
+remembering passwords has no effect.
+
+### Linux Without Desktop Keyring
+
+Some Linux systems have no desktop keyring, such as Ubuntu on Windows (WSL),
+or desktops without GNOME Keyring or KDE Wallet. To have the plugin keep your
+logins there, install GNOME Keyring and the "Passwords and Keys" app, for
+instance on Debian and Ubuntu:
+
+```bash
+sudo apt install gnome-keyring seahorse libsecret-tools
+seahorse &
+```
+
+In "Passwords and Keys", add a new "Password keyring" named `login` with a
+password of your choice, and set it as default keyring by right-clicking it.
+Then refresh the container list once more and log in; the capture then
+doesn't ask anymore, and `secret-tool search service
+github.com/siemens/cshargextcap` lists the stored login.
+
+With [debug logging](manual.md#troubleshooting), the plugin logs why it can't
+use the keyring, in lines with "cannot read stored login" or "cannot store
+login":
+
+| Logged error | Meaning |
+|---|---|
+| `cannot connect to D-Bus session bus` | no D-Bus session bus, such as in a plain terminal session |
+| `cannot open Secret Service session` | no keyring service, such as GNOME Keyring, is installed |
+| `no default keyring` | the keyring service runs, but has no default keyring yet |
+| `keyring prompt dismissed` | the keyring is locked and you didn't unlock it |
 
 ## Linux: Dialog Programs
 
