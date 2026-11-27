@@ -116,7 +116,7 @@ require (
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/thediveo/success v1.4.0
 	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.43.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

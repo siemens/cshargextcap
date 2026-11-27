@@ -211,6 +211,7 @@ func (a *Authenticator) login(ctx context.Context, origin string, storedrec *sto
 	// device answers with anything but wrong credentials, such as a lockout
 	// after too many failed attempts, which ends this loop.
 	for {
+		slog.Debug("asking for credentials", slog.String("origin", origin))
 		newUser, password, err := a.Prompter.Credentials(ctx, CredentialRequest{
 			Origin:  origin,
 			User:    user,
@@ -241,6 +242,7 @@ func (a *Authenticator) loginWith(ctx context.Context, origin, user, password st
 		if errors.Is(err, ErrInvalidVerificationCode) {
 			message = loginMessage(err)
 		}
+		slog.Debug("asking for verification code", slog.String("origin", origin))
 		code, perr := a.Prompter.VerificationCode(ctx, CodeRequest{
 			Origin:  origin,
 			User:    user,

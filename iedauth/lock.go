@@ -73,9 +73,15 @@ func lockDevice(ctx context.Context, dir, origin string, maxWait time.Duration) 
 		return nolock, nil
 	}
 	lock := flock.New(lockPath(dir, origin))
-	waitctx, cancel := context.WithTimeout(ctx, maxWait)
-	defer cancel()
-	locked, err := lock.TryLockContext(waitctx, lockRetryDelay)
+	locked, err := lock.TryLock()
+	if err == nil && !locked {
+		// Another process is logging in to the same device right now.
+		slog.Debug("waiting for another process logging in",
+			slog.String("origin", origin), slog.String("path", lock.Path()))
+		waitctx, cancel := context.WithTimeout(ctx, maxWait)
+		defer cancel()
+		locked, err = lock.TryLockContext(waitctx, lockRetryDelay)
+	}
 	switch {
 	case locked:
 		return sync.OnceFunc(func() { _ = lock.Unlock() }), nil

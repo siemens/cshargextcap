@@ -186,7 +186,10 @@ sequenceDiagram
 - **Login dialogs** are native dialogs ([iedauth/dialog](../iedauth/dialog)):
   zenity or kdialog on Linux, Win32 dialogs on Windows, and NSAlert on macOS.
   They show on the plugin's main goroutine, and close when Wireshark stops the
-  capture.
+  capture. On Windows, Wireshark starts extcap plugins with startup
+  information hiding their windows, which Windows also applies to the first
+  login dialog; the plugin thus shows its login dialogs once more and brings
+  them to the front.
 - **Keychains** ([iedauth/keychain](../iedauth/keychain)): the Secret Service
   on Linux, the login keychain on macOS, and the Credential Manager on
   Windows; the logins are additionally kept in memory for the rest of the
