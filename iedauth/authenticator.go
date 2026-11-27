@@ -53,6 +53,9 @@ type Authenticator struct {
 // op exactly once more with the new access token. Do returns login failures,
 // such as [ErrCancelled], [ErrLockedOut], [ErrLoginInProgress], [ErrNotIED],
 // or an [UnsupportedAuthError], without running op once more.
+//
+// Do calls the Prompter on the calling goroutine. As some dialogs must run on
+// the main thread, such as on macOS, call Do on the main goroutine.
 func (a *Authenticator) Do(ctx context.Context, serviceURL string, op func(header http.Header) error) error {
 	origin, err := Origin(serviceURL)
 	if err != nil {
