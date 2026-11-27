@@ -194,3 +194,20 @@ sequenceDiagram
   on Linux, the login keychain on macOS, and the Credential Manager on
   Windows; the logins are additionally kept in memory for the rest of the
   plugin process, in case the keychain is unavailable.
+
+### Testing Logins Without a Secured Device
+
+The [fakeied](../cmd/fakeied) command runs a fake Industrial Edge device in
+front of a Packetflix service, requiring logins like a device's secured app
+route, for manually testing logins on Windows and macOS:
+
+```bash
+go run ./cmd/fakeied --upstream http://127.0.0.1:5001 --listen :8080
+```
+
+Then enter `http://<host>:8080/edgeshark` as the Docker host URL in Wireshark,
+and log in as user `edge` with password `edge` (see `--help` for changing
+them, and for requiring a verification code). Sending `SIGHUP` to `fakeied`
+ends all login sessions, so that the plugin's stored token gets answered with
+500, as when a device ends login sessions early. The end-to-end tests labelled
+`ied` use the same fake device, see [e2e](../e2e).
