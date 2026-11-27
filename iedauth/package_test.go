@@ -323,7 +323,14 @@ type fakeStore struct {
 	getErr error
 	// setErr is returned by Set, if set.
 	setErr error
+	// markers are the values of the marker context key that Get, Set, and
+	// Delete got passed in their contexts, in order of calls.
+	markers []any
 }
+
+// markerKey is the context key of a marker value telling the contexts of
+// different callers apart.
+type markerKey struct{}
 
 var _ Store = (*fakeStore)(nil)
 
@@ -336,9 +343,17 @@ func (s *fakeStore) failWith(getErr, setErr error) {
 	s.getErr, s.setErr = getErr, setErr
 }
 
-func (s *fakeStore) Get(key string) ([]byte, error) {
+// seenMarkers returns the marker values in the contexts passed so far.
+func (s *fakeStore) seenMarkers() []any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return slices.Clone(s.markers)
+}
+
+func (s *fakeStore) Get(ctx context.Context, key string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.markers = append(s.markers, ctx.Value(markerKey{}))
 	if s.getErr != nil {
 		return nil, s.getErr
 	}
@@ -349,9 +364,10 @@ func (s *fakeStore) Get(key string) ([]byte, error) {
 	return slices.Clone(secret), nil
 }
 
-func (s *fakeStore) Set(key string, secret []byte) error {
+func (s *fakeStore) Set(ctx context.Context, key string, secret []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.markers = append(s.markers, ctx.Value(markerKey{}))
 	if s.setErr != nil {
 		return s.setErr
 	}
@@ -359,9 +375,10 @@ func (s *fakeStore) Set(key string, secret []byte) error {
 	return nil
 }
 
-func (s *fakeStore) Delete(key string) error {
+func (s *fakeStore) Delete(ctx context.Context, key string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.markers = append(s.markers, ctx.Value(markerKey{}))
 	delete(s.secrets, key)
 	return nil
 }
@@ -369,7 +386,7 @@ func (s *fakeStore) Delete(key string) error {
 // put stores storedrec for origin.
 func (s *fakeStore) put(origin string, storedrec storedLogin) {
 	GinkgoHelper()
-	Expect(s.Set(origin, Successful(json.Marshal(storedrec)))).To(Succeed())
+	Expect(s.Set(context.Background(), origin, Successful(json.Marshal(storedrec)))).To(Succeed())
 }
 
 // login returns the login stored for origin, failing the current spec if
@@ -377,7 +394,7 @@ func (s *fakeStore) put(origin string, storedrec storedLogin) {
 func (s *fakeStore) login(origin string) storedLogin {
 	GinkgoHelper()
 	var storedrec storedLogin
-	Expect(json.Unmarshal(Successful(s.Get(origin)), &storedrec)).To(Succeed())
+	Expect(json.Unmarshal(Successful(s.Get(context.Background(), origin)), &storedrec)).To(Succeed())
 	return storedrec
 }
 

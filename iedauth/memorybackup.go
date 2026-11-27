@@ -5,6 +5,7 @@
 package iedauth
 
 import (
+	"context"
 	"slices"
 	"sync"
 )
@@ -55,8 +56,8 @@ var _ Store = (*memoryBackup)(nil)
 // Without a backup copy, Get passes on the persistent store's error, such as
 // ErrNotFound. Get returns copies of the backup, so that callers can't change
 // the backup by changing the returned secret.
-func (m *memoryBackup) Get(key string) ([]byte, error) {
-	secret, err := m.store.Get(key)
+func (m *memoryBackup) Get(ctx context.Context, key string) ([]byte, error) {
+	secret, err := m.store.Get(ctx, key)
 	if err == nil {
 		return secret, nil
 	}
@@ -73,19 +74,19 @@ func (m *memoryBackup) Get(key string) ([]byte, error) {
 // as without a keychain, or for a secret exceeding the keychain's size limit.
 // Set then stores secret in the persistent store, returning its error, so that
 // callers still learn about failing to store secrets persistently.
-func (m *memoryBackup) Set(key string, secret []byte) error {
+func (m *memoryBackup) Set(ctx context.Context, key string, secret []byte) error {
 	m.mu.Lock()
 	m.secrets[key] = slices.Clone(secret)
 	m.mu.Unlock()
-	return m.store.Set(key, secret)
+	return m.store.Set(ctx, key, secret)
 }
 
 // Delete removes both the backup copy and the secret in the persistent store.
 // Otherwise, Get would return the deleted secret from the backup copy as soon
 // as the persistent store had no secret under key anymore.
-func (m *memoryBackup) Delete(key string) error {
+func (m *memoryBackup) Delete(ctx context.Context, key string) error {
 	m.mu.Lock()
 	delete(m.secrets, key)
 	m.mu.Unlock()
-	return m.store.Delete(key)
+	return m.store.Delete(ctx, key)
 }

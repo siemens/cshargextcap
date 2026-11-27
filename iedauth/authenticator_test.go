@@ -5,6 +5,7 @@
 package iedauth
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -57,7 +58,7 @@ var _ = Describe("authenticator", func() {
 			ied.set(func(ied *fakeIED) { ied.open = true })
 			Expect(a.Do(ctx, serviceURL, ops.op)).To(Succeed())
 			Expect(ops.calls()).To(Equal([]string{""}))
-			Expect(store.Get(origin)).Error().To(MatchError(ErrNotFound))
+			Expect(store.Get(ctx, origin)).Error().To(MatchError(ErrNotFound))
 			Expect(ied.probeCount()).To(BeZero())
 		})
 
@@ -96,6 +97,12 @@ var _ = Describe("authenticator", func() {
 			prompter.answers = []credentials{{testUser, testPassword}}
 			Expect(a.Do(ctx, serviceURL, ops.op)).To(Succeed())
 			Expect(store.login(origin).Password).To(Equal(testPassword))
+		})
+
+		It("passes its context on to the store", func(ctx SpecContext) {
+			prompter.answers = []credentials{{testUser, testPassword}}
+			Expect(a.Do(context.WithValue(ctx, markerKey{}, "do"), serviceURL, ops.op)).To(Succeed())
+			Expect(store.seenMarkers()).To(And(Not(BeEmpty()), HaveEach("do")))
 		})
 
 		It("asks again with the device's message after wrong credentials", func(ctx SpecContext) {
@@ -245,7 +252,7 @@ var _ = Describe("authenticator", func() {
 		})
 
 		It("ignores an invalid stored login", func(ctx SpecContext) {
-			Expect(store.Set(origin, []byte("{"))).To(Succeed())
+			Expect(store.Set(ctx, origin, []byte("{"))).To(Succeed())
 			Expect(a.Do(ctx, serviceURL, ops.op)).To(Succeed())
 			Expect(ops.calls()).To(Equal([]string{"", store.login(origin).AccessToken}))
 			Expect(ied.probeCount()).To(Equal(1))
@@ -257,7 +264,7 @@ var _ = Describe("authenticator", func() {
 			calls := ops.calls()
 			Expect(calls).To(HaveLen(2))
 			Expect(ied.valid(calls[1])).To(BeTrue())
-			Expect(store.Get(origin)).Error().To(MatchError(ErrNotFound))
+			Expect(store.Get(ctx, origin)).Error().To(MatchError(ErrNotFound))
 		})
 
 	})

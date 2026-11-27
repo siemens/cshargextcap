@@ -73,7 +73,7 @@ func (a *Authenticator) Do(ctx context.Context, serviceURL string, op func(heade
 	// whether we need to log in at all. failedToken remembers the token we
 	// gave up on, so that phase 2 can tell a concurrent login's new token
 	// from it.
-	storedrec, known := a.load(origin)
+	storedrec, known := a.load(ctx, origin)
 	var failedToken string
 	switch {
 	case storedrec.usable(time.Now()):
@@ -158,7 +158,7 @@ func (a *Authenticator) loginAndRetry(ctx context.Context, origin, failedToken s
 	// The deferred release covers failed logins; successful paths release the
 	// lock before running op, as op may take long, such as a whole capture.
 	defer release()
-	storedrec, _ := a.load(origin)
+	storedrec, _ := a.load(ctx, origin)
 	if storedrec.AccessToken != failedToken && storedrec.usable(time.Now()) {
 		slog.Debug("using token from concurrent login", slog.String("origin", origin))
 		release()
@@ -166,13 +166,13 @@ func (a *Authenticator) loginAndRetry(ctx context.Context, origin, failedToken s
 	}
 	if storedrec.AccessToken != "" {
 		storedrec.AccessToken, storedrec.ExpiresAt = "", time.Time{}
-		a.save(origin, storedrec)
+		a.save(ctx, origin, storedrec)
 	}
 	sess, err := a.login(ctx, origin, &storedrec)
 	if err != nil {
 		return fmt.Errorf("%w to %s: %w", ErrCannotLogIn, origin, err)
 	}
-	a.save(origin, storedrec)
+	a.save(ctx, origin, storedrec)
 	release()
 	return op(cookieHeader(sess.accessToken))
 }
@@ -204,7 +204,7 @@ func (a *Authenticator) login(ctx context.Context, origin string, storedrec *sto
 		// passing on the device's message.
 		slog.Debug("device rejected stored password, deleting it", slog.String("origin", origin))
 		storedrec.Password = ""
-		a.save(origin, *storedrec)
+		a.save(ctx, origin, *storedrec)
 		message = loginMessage(err)
 	}
 	// Phase 2: ask the user until the login succeeds, the user cancels, or the
@@ -269,9 +269,11 @@ func (a *Authenticator) recordLogin(origin string, storedrec *storedLogin, user,
 	}
 }
 
-// load returns the login stored for origin, and true if there is one.
-func (a *Authenticator) load(origin string) (storedLogin, bool) {
-	data, err := a.Store.Get(origin)
+// load returns the login stored for origin, and true if there is one. As
+// without a stored login, load returns false if reading the store fails, such
+// as when the user doesn't unlock the keychain.
+func (a *Authenticator) load(ctx context.Context, origin string) (storedLogin, bool) {
+	data, err := a.Store.Get(ctx, origin)
 	if err != nil {
 		if !errors.Is(err, ErrNotFound) {
 			slog.Debug("cannot read stored login",
@@ -290,10 +292,10 @@ func (a *Authenticator) load(origin string) (storedLogin, bool) {
 
 // save stores storedrec for origin. If this fails, the user simply needs to
 // log in again later.
-func (a *Authenticator) save(origin string, storedrec storedLogin) {
+func (a *Authenticator) save(ctx context.Context, origin string, storedrec storedLogin) {
 	data, err := json.Marshal(storedrec)
 	if err == nil {
-		err = a.Store.Set(origin, data)
+		err = a.Store.Set(ctx, origin, data)
 	}
 	if err != nil {
 		slog.Debug("cannot store login",

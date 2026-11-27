@@ -18,6 +18,7 @@ import (
 	"github.com/siemens/cshargextcap/cli/timeout"
 	"github.com/siemens/cshargextcap/iedauth"
 	"github.com/siemens/cshargextcap/iedauth/dialog"
+	"github.com/siemens/cshargextcap/iedauth/keychain"
 )
 
 // CaptureService is a Packetflix capture service, such as Edgeshark's, reached
@@ -90,11 +91,12 @@ func Unauthorized(err error) bool {
 
 // NewAuthenticator returns an authenticator for logging in to Industrial Edge
 // devices, asking users in login dialogs, and following the “--insecure”,
-// “--timeout”, and “--remember-ied-password” CLI flags. Logins are kept only
-// for the rest of this process.
+// “--timeout”, and “--remember-ied-password” CLI flags. Logins are stored in
+// the user's OS keychain, and additionally kept in memory for the rest of this
+// process, in case the keychain is unavailable.
 func NewAuthenticator(cmd *cobra.Command) *iedauth.Authenticator {
 	return &iedauth.Authenticator{
-		Store:            iedauth.MemoryBackup(iedauth.NopStore{}),
+		Store:            iedauth.MemoryBackup(keychain.New()),
 		Prompter:         dialog.New(),
 		Client:           iedauth.NewHTTPClient(insecure.SkipVerify(cmd), timeout.Service(cmd)),
 		RememberPassword: rememberpw.Enabled(cmd),

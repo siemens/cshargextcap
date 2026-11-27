@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
 	"time"
 
 	"github.com/siemens/csharg/v2"
@@ -111,10 +112,26 @@ var _ = Describe("capture services", func() {
 		Expect(auth.Prompter).NotTo(BeNil())
 		Expect(auth.LockDir).To(Equal(iedauth.DefaultLockDir()))
 		Expect(auth.LockWait).To(Equal(iedauth.DefaultLockWait))
+	})
+
+	It("keeps logins in memory when the keychain is unavailable", func(ctx SpecContext) {
+		if runtime.GOOS != "linux" {
+			Skip("needs a Linux keychain to make unavailable")
+		}
+		// Without a session bus there's no Secret Service, and the user's real
+		// keychain stays untouched.
+		GinkgoT().Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus")
+		cmd := &cobra.Command{}
+		insecure.SetupCLI(cmd)
+		timeout.SetupCLI(cmd)
+		rememberpw.SetupCLI(cmd)
+		Expect(cmd.ParseFlags(nil)).To(Succeed())
+		auth := NewAuthenticator(cmd)
 
 		const origin = "https://ied.example:443"
-		Expect(auth.Store.Set(origin, []byte("login"))).To(Succeed())
-		Expect(auth.Store.Get(origin)).To(Equal([]byte("login")), "keeps logins in memory")
+		Expect(auth.Store.Set(ctx, origin, []byte("login"))).To(
+			MatchError(ContainSubstring("cannot connect to D-Bus session bus")))
+		Expect(auth.Store.Get(ctx, origin)).To(Equal([]byte("login")))
 	})
 
 	It("verifies certificates by default", func() {

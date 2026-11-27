@@ -9,6 +9,8 @@ echo "wireshark-common wireshark-common/install-setuid boolean false" | debconf-
 apt-get update
 # Wireshark's GUI runs on Xvfb and gets inspected via AT-SPI on a private D-Bus session.
 apt-get install -y --no-install-recommends tshark wireshark xvfb dbus-daemon at-spi2-core
+# The keychain tests run their own GNOME Keyring daemon on a private D-Bus session.
+apt-get install -y --no-install-recommends gnome-keyring
 # Firefox opens Edgeshark's packetflix: capture links via the packaged URL handler.
 apt-get install -y --no-install-recommends desktop-file-utils curl ca-certificates
 # Ubuntu's firefox package only installs the snap, which doesn't work in containers.

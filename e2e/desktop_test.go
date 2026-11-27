@@ -121,9 +121,14 @@ func newDesktop() *desktop {
 	d.display = ":" + displayNo
 
 	cmd := exec.Command("dbus-daemon", "--session", "--nofork", "--print-address")
-	// The activated AT-SPI bus launcher inherits this environment.
+	// Services activated on the bus, such as the AT-SPI bus launcher and GNOME
+	// Keyring, inherit this environment, so they must use the desktop's home
+	// instead of the user's real one.
 	cmd.Env = append(os.Environ(),
-		"DISPLAY="+d.display, "XAUTHORITY="+d.xauthority, "XDG_RUNTIME_DIR="+d.runtimeDir)
+		"DISPLAY="+d.display, "XAUTHORITY="+d.xauthority, "XDG_RUNTIME_DIR="+d.runtimeDir,
+		"HOME="+d.home,
+		"XDG_CONFIG_HOME="+filepath.Join(d.home, ".config"),
+		"XDG_DATA_HOME="+filepath.Join(d.home, ".local", "share"))
 	bus := Successful(gexec.Start(cmd, nil, GinkgoWriter))
 	DeferCleanup(func() { bus.Terminate().Wait(5 * time.Second) })
 	Eventually(bus.Out).Within(10 * time.Second).Should(gbytes.Say(`\n`))

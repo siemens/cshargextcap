@@ -3,6 +3,7 @@ module github.com/siemens/cshargextcap
 go 1.26.6
 
 require (
+	github.com/danieljoos/wincred v1.2.3
 	github.com/ebitengine/purego v0.11.2
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/gofrs/flock v0.13.0
