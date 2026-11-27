@@ -347,6 +347,15 @@ func (a accessible) setText(text string) error {
 	return a.call("EditableText.SetTextContents", text).Err
 }
 
+// scrollAnywhere is the AT-SPI scroll type for scrolling an element into view
+// at any position, see AtspiScrollType.
+const scrollAnywhere = uint32(6)
+
+// scrollIntoView scrolls a into view, such as a link further down a web page.
+func (a accessible) scrollIntoView() error {
+	return a.call("Component.ScrollTo", scrollAnywhere).Err
+}
+
 // uri returns the target of link a.
 func (a accessible) uri() string {
 	var uri string
