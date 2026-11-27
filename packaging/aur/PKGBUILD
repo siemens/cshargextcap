@@ -53,6 +53,8 @@ package_cshargextcap-git-cli() {
 package_cshargextcap-git-desktop() {
     pkgdesk+=" - desktop integration"
     depends=('cshargextcap-git-cli' 'wireshark-qt')
+    optdepends=('zenity: login dialogs for Industrial Edge devices'
+                'kdialog: login dialogs for Industrial Edge devices on KDE Plasma')
 
     cd "${srcdir}/cshargextcap"
     install -Dm 644 packaging/linux/com.github.siemens.packetflix.desktop -t "${pkgdir}"/usr/share/applications

@@ -18,7 +18,9 @@
 
 2. **enter the URL** of your container host, an URL in the form of
      http://&lt;ip-address>:5001 for a default deployment on port 5001 (note
-     HTTP, not HTTPS).
+     HTTP, not HTTPS). For Edgeshark on an Industrial Edge device, enter
+     https://&lt;device>/edgeshark instead; the plugin then may ask you to
+     [log in to the device](manual-iedlogin.md).
 
 3. **click the _refresh_ button** in order to fetch or update the list of the
    available containers on this host. This will list _all_ containers, even
@@ -136,3 +138,8 @@ limits the time for discovering the containers when refreshing the list, as
 well as for establishing a capture connection. Increase it when reaching your
 container host is slow, such as via slow or congested links; a timeout of 0
 means the default.
+
+**Remember Industrial Edge device passwords** keeps your device password in
+the OS keychain, so that the plugin logs in again without asking once the
+device has ended your login session; see [Remembering
+Passwords](manual-iedlogin.md#remembering-passwords). Off by default.

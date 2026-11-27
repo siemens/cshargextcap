@@ -21,6 +21,9 @@ capturing:
 - [Container (Docker) host capture](manual-containerhost.md), such as the Industrial Edge.
 - [Packetflix URL capture](manual-url.md).
 
+When capturing from Edgeshark on an Industrial Edge device, the plugin may need
+to [log in to the device](manual-iedlogin.md).
+
 > In case you don't see these interfaces:
 > 1. make sure that in the drop-down selector "x interfaces shown, x hidden" ➋
 >    you've enabled "External Capture" network interfaces.

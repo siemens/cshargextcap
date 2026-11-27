@@ -30,7 +30,9 @@ Confirm and we're live capturing.
 - Capture from any container _without_ preparing or modifying it for capturing.
   Just go capturing.
 
-- Supports stand-alone container hosts, including the Siemens Industrial Edge.
+- Supports stand-alone container hosts, including the Siemens Industrial Edge,
+  [logging in to Industrial Edge devices](docs/manual-iedlogin.md) when they
+  require it.
 
 - Remotely capture not only from containers, but also from the container host
   itself, process-less network namespaces, et cetera.
@@ -133,7 +135,9 @@ It's as easy as this:
 1. click the ⚙ _gear icon_ next to the network interface named "Docker host
    capture".
 2. enter your Docker host's IP address or DNS name, as well as port `:5001` into
-   the field "Docker host URL".
+   the field "Docker host URL". For Edgeshark on an Industrial Edge device,
+   enter `https://<device>/edgeshark` instead; the plugin asks you to log in
+   to the device when necessary.
 3. click the _refresh_ button to get the list of available pods (and more...).
 4. pick your container.
 5. click the _Start_ button.
@@ -213,6 +217,7 @@ flowchart TB
         end
         args["Configure: describe config dialog<br/>(extcapargs + cfg)"]
         capture["Capture<br/>(capturestream.go)"]
+        auth["CaptureService + iedauth<br/>(Industrial Edge login,<br/>dialogs, OS keychain)"]
     end
     csharg["csharg SharkTank client"]
     svc["Packetflix service"]
@@ -223,9 +228,10 @@ flowchart TB
     registry --> moby & pf
     moby & pf --> args
     args -- "dialog fields, tabs, defaults<br/>(arg/value lines on stdout)" --> ws
-    moby -- "ReloadOption:<br/>fill container selector<br/>via Targets()" --> csharg
+    moby -- "ReloadOption:<br/>fill container selector<br/>via Targets()" --> auth
     moby & pf -- "Capture" --> capture
-    capture -- "Capture()" --> csharg
+    capture -- "Capture()" --> auth
+    auth -- "new client per attempt,<br/>with login cookie" --> csharg
     csharg <-->|"HTTP / WebSocket"| svc
     capture -- "pcapng via --fifo" --> ws
 
@@ -275,6 +281,14 @@ flowchart TB
   of waiting for a second timeout. When Wireshark stops a capture it sends
   `SIGINT`/`SIGTERM`. The first signal stops the stream cleanly, or abandons a
   capture that hasn't started yet; a second one aborts the plugin immediately.
+- **Industrial Edge login:** discovery and capture send their requests through
+  a [`CaptureService`](captureservice.go). When Edgeshark runs behind an
+  Industrial Edge device requiring a login, its [iedauth](iedauth)
+  authenticator logs in to the device, asking the user in native login
+  dialogs, and keeps the login in the OS keychain. It then repeats the request
+  with a new csharg client sending the login cookie. See
+  [Logging in to Industrial Edge Devices](docs/technical.md#logging-in-to-industrial-edge-devices)
+  for the details.
 
 # Contributing
 

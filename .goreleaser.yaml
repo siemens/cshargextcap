@@ -88,10 +88,19 @@ nfpms:
           - desktop-file-utils
         recommends:
           - tshark | wireshark
+        # Login dialogs for Industrial Edge devices; Debian has no
+        # conditional dependencies, and apt would install recommended GTK
+        # packages even for headless tshark installations.
+        suggests:
+          - zenity | kdialog
       rpm:
         dependencies:
           - wireshark-cli
           - desktop-file-utils
+        # Login dialogs for Industrial Edge devices on GNOME desktops; KDE
+        # Plasma desktops come with kdialog.
+        recommends:
+          - (zenity if gnome-shell)
 
 archives:
   - id: default

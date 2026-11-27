@@ -21,6 +21,10 @@ installer, then the necessary system registration will be done automatically.
 > information necessary to capture from a (set of) network interface(s) inside a
 > pod, container, et cetera.
 
+When the capture service is Edgeshark on an Industrial Edge device, the plugin
+may ask you to [log in to the device](manual-iedlogin.md) when the capture
+starts.
+
 ## Proxy Setup
 
 Unless you really need to traverse a (company) proxy in order to connect to your
@@ -57,3 +61,8 @@ The "Advanced" tab sets the **Service timeout** in seconds (default: 30). It
 limits the time for establishing a capture connection. Increase it when reaching
 the capture service is slow, such as via slow or congested links; a timeout of 0
 means the default.
+
+**Remember Industrial Edge device passwords** keeps your device password in
+the OS keychain, so that the plugin logs in again without asking once the
+device has ended your login session; see [Remembering
+Passwords](manual-iedlogin.md#remembering-passwords). Off by default.
