@@ -76,8 +76,10 @@ var _ = Describe("Edgeshark capture links", func() {
 
 	It("start capturing in Wireshark", func(ctx context.Context) {
 		const name = "cshargextcap-e2e-url"
-		newTarget(ctx, name, pingScript)
 		d := newDesktop()
+		// Edgeshark's details view offers capture links per network interface,
+		// currently only for eth0, so the target also pings via eth0.
+		newTarget(ctx, name, chattyScript)
 		handler := d.installURLHandler()
 
 		By("starting a capture from the container's details view in Edgeshark")
@@ -100,6 +102,8 @@ var _ = Describe("Edgeshark capture links", func() {
 			return ""
 		}).Within(30 * time.Second).ProbeEvery(500 * time.Millisecond).
 			Should(ContainSubstring(url.QueryEscape(`"name":"` + name + `"`)))
+		// The details view may show the capture link below the fold.
+		Expect(link.scrollIntoView()).To(Succeed())
 		d.clickOn(link)
 
 		By("confirming to the browser to open the capture link")

@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -72,9 +71,23 @@ type desktop struct {
 const desktopMarker = "CSHARGEXTCAP_E2E_DESKTOP"
 
 // newDesktop starts a new desktop that gets torn down after the current spec,
-// killing all applications started on it.
+// killing all applications started on it. When running as root, newDesktop
+// skips the current spec instead, so specs should create their desktop first.
 func newDesktop() *desktop {
 	GinkgoHelper()
+	// Wireshark ignores WIRESHARK_EXTCAP_DIR when running as root (observed
+	// with Wireshark 4.6), so it never finds the plugin under test, and specs
+	// would only time out waiting for the plugin's interfaces. We don't work
+	// around this, such as by putting the plugin into the personal extcap
+	// folder of the desktop's HOME instead: root's Wireshark would then also
+	// load the system's extcap plugins, and the specs would rely on the
+	// undocumented behaviour that root's Wireshark loads personal extcap
+	// plugins at all. Running Wireshark's GUI as root is discouraged anyway,
+	// and the plugin doesn't behave differently as root, so the specs running
+	// the plugin directly sufficiently cover root.
+	if os.Geteuid() == 0 {
+		Skip("Wireshark ignores WIRESHARK_EXTCAP_DIR when running as root")
+	}
 	d := &desktop{
 		runtimeDir: tempDir(),
 		home:       tempDir(),
@@ -107,9 +120,14 @@ func newDesktop() *desktop {
 	d.display = ":" + displayNo
 
 	cmd := exec.Command("dbus-daemon", "--session", "--nofork", "--print-address")
-	// The activated AT-SPI bus launcher inherits this environment.
+	// Services activated on the bus, such as the AT-SPI bus launcher and GNOME
+	// Keyring, inherit this environment, so they must use the desktop's home
+	// instead of the user's real one.
 	cmd.Env = append(os.Environ(),
-		"DISPLAY="+d.display, "XAUTHORITY="+d.xauthority, "XDG_RUNTIME_DIR="+d.runtimeDir)
+		"DISPLAY="+d.display, "XAUTHORITY="+d.xauthority, "XDG_RUNTIME_DIR="+d.runtimeDir,
+		"HOME="+d.home,
+		"XDG_CONFIG_HOME="+filepath.Join(d.home, ".config"),
+		"XDG_DATA_HOME="+filepath.Join(d.home, ".local", "share"))
 	bus := Successful(gexec.Start(cmd, nil, GinkgoWriter))
 	DeferCleanup(func() { bus.Terminate().Wait(5 * time.Second) })
 	Eventually(bus.Out).Within(10 * time.Second).Should(gbytes.Say(`\n`))
@@ -171,7 +189,10 @@ func (d *desktop) killProcesses() {
 			continue
 		}
 		if pid, err := strconv.Atoi(filepath.Base(filepath.Dir(environ))); err == nil {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			if proc, err := os.FindProcess(pid); err == nil {
+				_ = proc.Kill()
+				_ = proc.Release()
+			}
 		}
 	}
 }
@@ -326,6 +347,15 @@ func (a accessible) press() error {
 // setText replaces the text of a's editable text, such as a line edit.
 func (a accessible) setText(text string) error {
 	return a.call("EditableText.SetTextContents", text).Err
+}
+
+// scrollAnywhere is the AT-SPI scroll type for scrolling an element into view
+// at any position, see AtspiScrollType.
+const scrollAnywhere = uint32(6)
+
+// scrollIntoView scrolls a into view, such as a link further down a web page.
+func (a accessible) scrollIntoView() error {
+	return a.call("Component.ScrollTo", scrollAnywhere).Err
 }
 
 // uri returns the target of link a.

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>cshargextcap</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
+  <meta name="description" content="Containershark Extcap Plugin for Wireshark manual">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
+  <link rel="icon" type="image/png" href="_images/csharg-icon-100x100-ltr.png" />
+  <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/docsify@5/dist/themes/core.min.css">
+  <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/docsify@5/dist/themes/addons/core-dark.min.css"
+    media="(prefers-color-scheme: dark)">
+</head>
+<style>
+  :root {
+    --theme-color: #009999;
+    --strong-color: color-mix(in srgb, var(--color-text), var(--theme-color) 50%);
+    --sidebar-link-spacing: 0.5ex;
+    --code-bg: var(--color-mono-1);
+    --docsifytabs-border-color: var(--border-color);
+    --docsifytabs-tab-background: var(--color-mono-1);
+    --docsifytabs-tab-background--active: var(--color-bg);
+    --docsifytabs-tab-color: var(--color-mono-6);
+    --docsifytabs-tab-color--active: var(--color-text);
+    --heading-color: var(--theme-color);
+    --link-text-decoration-color: var(--theme-color);
+    --external-link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' height='24px' viewBox='0 0 24 24' width='24px' fill='%23000000'%3E%3Cpath d='M0 0h24v24H0V0z' fill='none'/%3E%3Cpath d='M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z'/%3E%3C/svg%3E");
+  }
+
+  .markdown-section .callout code {
+    background-color: var(--color-mono-1);
+  }
+
+  /* adorn external links */
+  a[target="_blank"]:not(.github-corner):not(.noext)::after {
+    display: inline-block;
+    content: '';
+    background: no-repeat var(--external-link-icon);
+    background-size: 100% 100%;
+    width: 1.75ex;
+    height: 1.75ex;
+    vertical-align: text-bottom;
+    margin-left: 0.05em;
+    margin-right: 0.1em;
+    margin-bottom: 0.3ex;
+    filter: invert(1) brightness(0.5);
+    /* theming hack */
+  }
+
+  @media (prefers-color-scheme: dark) {
+    a[target="_blank"]:not(.github-corner):not(.noext)::after {
+      filter: invert(1) brightness(0.82);
+    }
+  }
+
+  img.mascot {
+    float: right;
+    position: relative;
+    top: -3ex;
+  }
+
+  img.scrshot {
+    font-family: var(--font-family);
+    font-size: var(--font-size);
+    max-width: 100%;
+  }
+
+  .markdown-section .mermaid svg {
+    cursor: zoom-in;
+  }
+
+  .mermaid-zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    box-sizing: border-box;
+    padding: 2em;
+    background: var(--color-bg);
+    animation: mermaid-zoom-fade 0.3s;
+  }
+
+  .mermaid-zoom svg {
+    cursor: grab;
+  }
+
+  .mermaid-zoom svg:active {
+    cursor: grabbing;
+  }
+
+  .mermaid-zoom .svg-pan-zoom-control {
+    fill: var(--color-text);
+  }
+
+  .mermaid-zoom .svg-pan-zoom-control-background {
+    fill: var(--color-bg);
+  }
+
+  .mermaid-zoom-close {
+    position: absolute;
+    top: 0.25em;
+    right: 0.5em;
+    border: none;
+    background: none;
+    color: var(--color-text);
+    font-size: 2em;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.6;
+  }
+
+  .mermaid-zoom-close:hover {
+    opacity: 1;
+  }
+
+  @keyframes mermaid-zoom-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  div.docsify-pagination-container {
+    margin-top: 2.5em;
+    margin-bottom: 2.5em;
+  }
+
+  .pagination-item {
+    margin-top: 2em;
+  }
+
+  .markdown-section kbd {
+    display: inline-block;
+    font-size: 90%;
+    line-height: inherit;
+    min-width: 0;
+    border-style: solid;
+    border-radius: 0.5ex;
+    border-width: 1px;
+    padding: 0ex 0.2em;
+    margin: 0;
+  }
+
+</style>
+
+<body class="loading sidebar-chevron-right sidebar-group-box sidebar-link-clamp">
+  <div id="app"></div>
+  <script>
+    window.$docsify = {
+      name: 'cshargextcap',
+      repo: 'https://github.com/siemens/cshargextcap',
+      homepage: 'introduction.md',
+      loadSidebar: true,
+
+      auto2top: true,
+      maxLevel: 3,
+      subMaxLevel: 3,
+
+      loadFooter: true,
+
+      'flexible-alerts': {
+        style: 'callout',
+      },
+
+      pagination: {
+        crossChapter: true,
+        crossChapterText: true,
+      },
+
+      search: {
+        maxAge: 86400000, // Expiration time, the default one day
+        paths: 'auto',
+        placeholder: 'Type to search',
+        noData: 'No results',
+        depth: 6,
+        hideOtherSidebarContent: false,
+        namespace: 'cshargextcap',
+      },
+
+      tabs: {
+        theme: 'classic',
+        persist: true,
+        sync: false,
+      },
+
+      plugins: [
+        // Points links with a data-latest-asset file name suffix to the
+        // matching asset of the latest release; without GitHub API access,
+        // they keep pointing to the latest release page.
+        function (hook) {
+          let latest;
+          hook.doneEach(async function () {
+            const links = document.querySelectorAll('.markdown-section a[data-latest-asset]');
+            if (!links.length) {
+              return;
+            }
+            latest ??= fetch('https://api.github.com/repos/siemens/cshargextcap/releases/latest')
+              .then((resp) => resp.ok ? resp.json() : Promise.reject(resp.status))
+              .catch(() => {
+                latest = undefined;
+                return null;
+              });
+            const release = await latest;
+            if (!release) {
+              return;
+            }
+            for (const link of links) {
+              const asset = release.assets.find((a) => a.name.endsWith(link.dataset.latestAsset));
+              if (asset) {
+                link.href = asset.browser_download_url;
+                link.textContent = asset.name;
+              }
+            }
+          });
+        },
+        function (hook) {
+          hook.doneEach(async function () {
+            const blocks = document.querySelectorAll('.markdown-section pre[data-lang="mermaid"]');
+            if (!blocks.length) {
+              return;
+            }
+            const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+            mermaid.initialize({
+              startOnLoad: false,
+              theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default',
+            });
+            const nodes = [...blocks].map((pre) => {
+              const div = document.createElement('div');
+              div.className = 'mermaid';
+              div.textContent = pre.textContent;
+              pre.replaceWith(div);
+              return div;
+            });
+            await mermaid.run({ nodes });
+            for (const node of nodes) {
+              node.addEventListener('click', () => zoomDiagram(node.querySelector('svg')));
+            }
+          });
+
+          // Shows a diagram scaled to fill the window, similar to zoomed
+          // images, with controls for zooming and panning it. The close
+          // button and Escape close it again.
+          async function zoomDiagram(svg) {
+            if (!svg) {
+              return;
+            }
+            const overlay = document.createElement('div');
+            overlay.className = 'mermaid-zoom';
+            const closeButton = document.createElement('button');
+            closeButton.className = 'mermaid-zoom-close';
+            closeButton.title = 'Close (Esc)';
+            closeButton.setAttribute('aria-label', 'Close');
+            closeButton.textContent = '×';
+            const zoomed = svg.cloneNode(true);
+            zoomed.removeAttribute('style');
+            zoomed.setAttribute('width', '100%');
+            zoomed.setAttribute('height', '100%');
+            overlay.append(closeButton, zoomed);
+            let panZoom;
+            const onResize = () => {
+              panZoom?.resize();
+              panZoom?.fit();
+              panZoom?.center();
+            };
+            const close = () => {
+              panZoom?.destroy();
+              overlay.remove();
+              document.documentElement.style.removeProperty('overflow');
+              removeEventListener('keydown', onKey);
+              removeEventListener('resize', onResize);
+            };
+            const onKey = (event) => event.key === 'Escape' && close();
+            closeButton.addEventListener('click', close);
+            addEventListener('keydown', onKey);
+            addEventListener('resize', onResize);
+            document.documentElement.style.overflow = 'hidden';
+            document.body.append(overlay);
+            try {
+              const svgPanZoom = await loadSvgPanZoom();
+              if (overlay.isConnected) {
+                panZoom = svgPanZoom(zoomed, {
+                  controlIconsEnabled: true,
+                  zoomScaleSensitivity: 0.3,
+                  minZoom: 0.5,
+                  maxZoom: 20,
+                });
+              }
+            } catch {
+              // without svg-pan-zoom, the diagram is shown without controls.
+            }
+          }
+
+          let svgPanZoomLoaded;
+          function loadSvgPanZoom() {
+            svgPanZoomLoaded ??= new Promise((resolve, reject) => {
+              const script = document.createElement('script');
+              script.src = 'https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.2/dist/svg-pan-zoom.min.js';
+              script.onload = () => resolve(window.svgPanZoom);
+              script.onerror = () => {
+                svgPanZoomLoaded = undefined;
+                script.remove();
+                reject(new Error('cannot load svg-pan-zoom'));
+              };
+              document.head.append(script);
+            });
+            return svgPanZoomLoaded;
+          }
+        },
+      ],
+    }
+  </script>
+  <script src="//cdn.jsdelivr.net/npm/docsify@5/dist/docsify.min.js"></script>
+  <script src="//cdn.jsdelivr.net/npm/docsify@5/dist/plugins/zoom-image.min.js"></script>
+  <script src="//cdn.jsdelivr.net/npm/docsify@5/dist/plugins/search.min.js"></script>
+  <script src="//unpkg.com/docsify-pagination/dist/docsify-pagination.min.js"></script>
+  <script src="//cdn.jsdelivr.net/npm/@alertbox/docsify-footer/dist/docsify-footer.min.js"></script>
+  <script src="//unpkg.com/docsify-plugin-flexible-alerts"></script>
+  <script src="//cdn.jsdelivr.net/npm/docsify-tabs@1"></script>
+</body>
+
+</html>

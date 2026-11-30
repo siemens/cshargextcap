@@ -24,6 +24,9 @@ if command -v apk >/dev/null; then
     install_pkg()     { apk add --no-cache --allow-untrusted "${pkg}"; }
     install_tshark()  { apk add --no-cache tshark; }
     remove_pkg()      { apk del cshargextcap; }
+    # apk packages can't hint at optional packages.
+    dialog_hint=''
+    dialog_hints()    { :; }
 elif command -v apt-get >/dev/null; then
     export DEBIAN_FRONTEND=noninteractive
     pkg=$(pkgfile deb)
@@ -32,12 +35,16 @@ elif command -v apt-get >/dev/null; then
     install_pkg()     { apt_install "${pkg}"; }
     install_tshark()  { apt_install tshark; }
     remove_pkg()      { apt-get purge -q -y cshargextcap; }
+    dialog_hint='zenity | kdialog'
+    dialog_hints()    { dpkg-query -W -f='${Suggests}' cshargextcap; }
 elif command -v dnf >/dev/null; then
     pkg=$(pkgfile rpm)
     install_harness() { dnf install -q -y xdg-utils; }
     install_pkg()     { dnf install -q -y "${pkg}"; }
     install_tshark()  { :; } # pulled in via the wireshark-cli dependency
     remove_pkg()      { dnf remove -q -y cshargextcap; }
+    dialog_hint='(zenity if gnome-shell)'
+    dialog_hints()    { rpm -q --recommends cshargextcap; }
 else
     fail "unsupported package manager"
 fi
@@ -68,6 +75,14 @@ tshark -D 2>/dev/null | grep -q packetflix \
 xdg-mime query default x-scheme-handler/packetflix | grep -q "packetflix.desktop" \
     && ok "packetflix URL scheme handler registered" \
     || fail "packetflix URL scheme handler not detected"
+
+# The login dialogs for Industrial Edge devices need zenity or kdialog, which
+# the deb and rpm packages hint at without requiring them.
+if [ -n "${dialog_hint}" ]; then
+    dialog_hints | grep -qF "${dialog_hint}" \
+        && ok "package hints at login dialog tools: ${dialog_hint}" \
+        || fail "package doesn't hint at login dialog tools: $(dialog_hints)"
+fi
 
 echo "== removing cshargextcap"
 remove_pkg

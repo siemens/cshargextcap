@@ -12,6 +12,11 @@ import (
 
 	"github.com/siemens/csharg/v2"
 
+	"github.com/siemens/cshargextcap/cli/proxy"
+	"github.com/siemens/cshargextcap/cli/rememberpw"
+	"github.com/siemens/cshargextcap/cli/show"
+	"github.com/siemens/cshargextcap/cli/target"
+	"github.com/siemens/cshargextcap/cli/timeout"
 	"github.com/siemens/cshargextcap/extcapargs"
 )
 
@@ -58,21 +63,21 @@ var CommonArgs = func() map[int]extcapargs.ArgDef {
 // CommonStdArgs defines the configuration args in the Standard tab, common to
 // all extcap nifs except the packetflix nif.
 var CommonStdArgs = map[int]extcapargs.ArgDef{
-	Containers: extcapargs.SelectorArg("--container").WithReload().
+	Containers: extcapargs.SelectorArg(target.ContainerFlagName).WithReload().
 		Display("Containers").Placeholder("refresh"),
-	ContainerNifs: extcapargs.SelectorArg("--nif").WithReload().
+	ContainerNifs: extcapargs.SelectorArg(target.NifsFlagName).WithReload().
 		Display("Interfaces").Placeholder("refresh"),
 
-	ShowPods: extcapargs.FlagArg("--showpods").
+	ShowPods: extcapargs.FlagArg(show.PodsFlagName).
 		Display("Show pods"),
-	ShowStandaloneContainers: extcapargs.FlagArg("--showcontainers").
+	ShowStandaloneContainers: extcapargs.FlagArg(show.StandaloneContainersFlagName).
 		Display("Show standalone containers"),
-	ShowProcs: extcapargs.FlagArg("--showprocs").
+	ShowProcs: extcapargs.FlagArg(show.ProcsFlagName).
 		Display("Show processes").Default(false),
-	ShowEmptyNetNS: extcapargs.FlagArg("--showemptynetns").
+	ShowEmptyNetNS: extcapargs.FlagArg(show.EmptyNetNSFlagName).
 		Display("Show process-less IP stacks").Default(false),
 
-	NoProm: extcapargs.FlagArg("--noprom").
+	NoProm: extcapargs.FlagArg(target.NoPromFlagName).
 		Display("No promiscuous mode").Default(false),
 }
 
@@ -80,19 +85,23 @@ var CommonStdArgs = map[int]extcapargs.ArgDef{
 // except the "Standard" tab.
 var CommonOtherTabArgs = map[int]extcapargs.ArgDef{
 	// Advanced tab
-	ServiceTimeout: extcapargs.UnsignedArg("--timeout").InGroup(AdvancedTabName).
+	ServiceTimeout: extcapargs.UnsignedArg(timeout.FlagName).InGroup(AdvancedTabName).
 		Default(uint(csharg.DefaultServiceTimeout / time.Second)).
 		Display("Service timeout (s)").
 		Tooltip("time limit in seconds for discovery and establishing capture connections"),
+	RememberPassword: extcapargs.FlagArg(rememberpw.FlagName).InGroup(AdvancedTabName).
+		Default(false).
+		Display("Remember Industrial Edge device passwords").
+		Tooltip("log in to Industrial Edge devices again without asking, once their login expired"),
 
 	// Poxy Proxy tab
-	ProxyOff: extcapargs.FlagArg("--proxyoff").InGroup(ProxyTabName).Default(true).
+	ProxyOff: extcapargs.FlagArg(proxy.OffFlagName).InGroup(ProxyTabName).Default(true).
 		Display("Disable proxies").Tooltip("disables proxies completely"),
-	HTTPProxy: extcapargs.StringArg("--httpproxy").InGroup(ProxyTabName).
+	HTTPProxy: extcapargs.StringArg(proxy.HTTPProxyFlagName).InGroup(ProxyTabName).
 		Display("HTTP proxy").Placeholder("http://poxyproxy.acme.com:1234"),
-	HTTPSProxy: extcapargs.StringArg("--httpsproxy").InGroup(ProxyTabName).
+	HTTPSProxy: extcapargs.StringArg(proxy.HTTPSProxyFlagName).InGroup(ProxyTabName).
 		Display("HTTPS proxy").Placeholder("http://poxyproxy.acme.com:1234"),
-	NoProxy: extcapargs.StringArg("--noproxy").InGroup(ProxyTabName).
+	NoProxy: extcapargs.StringArg(proxy.NoProxyFlagName).InGroup(ProxyTabName).
 		Display("No proxy").Placeholder("destinations where no proxy should be used"),
 }
 

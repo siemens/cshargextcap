@@ -5,6 +5,7 @@
 package nif
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,7 +13,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/siemens/csharg/v2"
 	"github.com/siemens/csharg/v2/api"
 	"github.com/spf13/cobra"
 	"github.com/thediveo/clippy/cliplugin"
@@ -23,7 +23,6 @@ import (
 	"github.com/siemens/cshargextcap/cfg"
 	"github.com/siemens/cshargextcap/cli/insecure"
 	"github.com/siemens/cshargextcap/cli/target"
-	"github.com/siemens/cshargextcap/cli/timeout"
 	"github.com/siemens/cshargextcap/cli/wireshark"
 	"github.com/siemens/cshargextcap/extcapargs"
 )
@@ -66,10 +65,10 @@ func (pf *PacketflixNif) DLTs() []cshargextcap.ExtcapNifDLT {
 func (pf *PacketflixNif) Configure(_ *cobra.Command, w io.Writer) int {
 	// Merge our specific configuration arguments with the common ones.
 	opts, err := extcapargs.Merge(map[int]extcapargs.ArgDef{
-		cfg.PacketflixURL: extcapargs.StringArg("--url").IsRequired().
+		cfg.PacketflixURL: extcapargs.StringArg(PacketflixURLFlagName).IsRequired().
 			Display("capture URL").Tooltip("remote Packetflix capture service URL").
 			Placeholder("packetflix://..."),
-		cfg.SkipVerify: extcapargs.FlagArg("--insecure").
+		cfg.SkipVerify: extcapargs.FlagArg(insecure.FlagName).
 			Display("⚠INSECURE⚠ Skip server certificate validation"),
 	}, cfg.CommonOtherTabArgs)
 	if err != nil {
@@ -92,6 +91,12 @@ func (pf *PacketflixNif) ReloadOption(cmd *cobra.Command, w io.Writer) {
 // Capture captures network packets from a container, process, etc. with its
 // own network namespace (virtual IP stack) on a Docker container host.
 func (pf *PacketflixNif) Capture(cmd *cobra.Command) int {
+	return capturePacketflix(cmd, cshargextcap.NewAuthenticator)
+}
+
+// capturePacketflix implements [PacketflixNif.Capture], logging in using the
+// authenticator that newAuth returns.
+func capturePacketflix(cmd *cobra.Command, newAuth newAuthenticator) int {
 	packetflixURL, _ := cmd.Flags().GetString(PacketflixURLFlagName)
 	slog.Debug("remote capture", slog.String("url", packetflixURL))
 	u, opts, err := hostURL(packetflixURL)
@@ -117,12 +122,7 @@ func (pf *PacketflixNif) Capture(cmd *cobra.Command) int {
 	}
 	// From here on, this now looks like an ordinary container host capture.
 	slog.Debug("capturing", slog.String("url", u.String()))
-	st, err := csharg.NewSharkTankOnHost(u.String(), &csharg.SharkTankOnHostOptions{
-		CommonClientOptions: csharg.CommonClientOptions{
-			Timeout: timeout.Service(cmd),
-		},
-		InsecureSkipVerify: insecure.SkipVerify(cmd),
-	})
+	svc, err := cshargextcap.NewCaptureService(cmd, u.String(), newAuth(cmd))
 	if err != nil {
 		slog.Error("error creating SharkTank container host client", xslog.Error(err))
 		return 1
@@ -135,30 +135,49 @@ func (pf *PacketflixNif) Capture(cmd *cobra.Command) int {
 		slog.Error("--container information missing or invalid")
 		return 1
 	}
-	targets, err := st.Targets()
-	if err != nil {
-		slog.Warn("cannot discover targets", xslog.Error(err))
-	}
-	matches := api.Targets{}
-	for _, t := range targets {
-		if captt.Name == t.Name &&
-			captt.Type == t.Type &&
-			(captt.NodeName == "" || captt.NodeName == t.NodeName) {
-			matches = append(matches, t)
+	return cshargextcap.WithFifo(cmd, func(ctx context.Context, fifo io.Writer) int {
+		// The same service for discovering and capturing, so that capturing
+		// gets the login from discovering, even without a keychain.
+		targets, err := svc.Targets(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				slog.Debug("capture stopped before it started")
+				return 0
+			}
+			// Without any response, capturing would fail just the same, but
+			// only after yet another full service timeout; the same goes for
+			// a missing login.
+			if _, ok := errors.AsType[*url.Error](err); ok {
+				slog.Error("no response from capture service", xslog.Error(err))
+				return 1
+			}
+			if cshargextcap.Unauthorized(err) {
+				slog.Error("cannot discover targets", xslog.Error(err))
+				return 1
+			}
+			slog.Warn("cannot discover targets", xslog.Error(err))
 		}
-	}
-	// Only update capture target information if exactly one match was found,
-	// otherwise don't touch the capture target information, as it must be
-	// sufficiently correctly supplied by the caller.
-	if len(matches) == 1 {
-		captt = matches[0]
-		if targetbytes, err := json.Marshal(captt); err == nil &&
-			flags.Set(target.ContainerFlagName, url.QueryEscape(string(targetbytes))) == nil {
-			slog.Debug("updating target information", slog.Any("target", captt))
+		matches := api.Targets{}
+		for _, t := range targets {
+			if captt.Name == t.Name &&
+				captt.Type == t.Type &&
+				(captt.NodeName == "" || captt.NodeName == t.NodeName) {
+				matches = append(matches, t)
+			}
 		}
-	}
-	// Eh, get us the packets, finally!
-	return cshargextcap.Capture(cmd, st)
+		// Only update capture target information if exactly one match was
+		// found, otherwise don't touch the capture target information, as it
+		// must be sufficiently correctly supplied by the caller.
+		if len(matches) == 1 {
+			captt = matches[0]
+			if targetbytes, err := json.Marshal(captt); err == nil &&
+				flags.Set(target.ContainerFlagName, url.QueryEscape(string(targetbytes))) == nil {
+				slog.Debug("updating target information", slog.Any("target", captt))
+			}
+		}
+		// Eh, get us the packets, finally!
+		return cshargextcap.CaptureTo(ctx, cmd, fifo, svc)
+	})
 }
 
 // hostURL converts a packetflix: URL into the http(s) base URL of the capture

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,9 +28,15 @@ import (
 	. "github.com/thediveo/success"
 )
 
+// e2eLabels are the label sets of the specs in this suite, which applies the
+// "e2e" label to all its specs; further labels allow narrower selections, such
+// as "e2e && ied".
+var e2eLabels = []Labels{Label("e2e"), Label("e2e", "ied")}
+
 func TestE2E(t *testing.T) {
 	// Filters also matching unlabelled specs, such as none at all or "!foo", don't opt in.
-	if f := GinkgoLabelFilter(); !Label("e2e").MatchesLabelFilter(f) || Label().MatchesLabelFilter(f) {
+	if f := GinkgoLabelFilter(); Label().MatchesLabelFilter(f) ||
+		!slices.ContainsFunc(e2eLabels, func(l Labels) bool { return l.MatchesLabelFilter(f) }) {
 		t.Skip("end-to-end tests are opt-in, use -ginkgo.label-filter=e2e")
 	}
 	RegisterFailHandler(Fail)
@@ -66,6 +73,7 @@ var _ = BeforeSuite(func(ctx context.Context) {
 		"tshark", "capinfos", "mkfifo",
 		"wireshark", "Xvfb", "dbus-daemon",
 		"firefox", "update-desktop-database",
+		"zenity", "gnome-keyring-daemon",
 	} {
 		Expect(exec.LookPath(tool)).Error().NotTo(HaveOccurred(),
 			"end-to-end tests require %s", tool)
@@ -92,6 +100,9 @@ var _ = BeforeSuite(func(ctx context.Context) {
 		run.WithCommand("--port=5001", "--discovery-service=gostwire", "--gw-port=5000", "--proxy-discovery"),
 		run.WithNetwork(netw.ID),
 		run.WithPublishedPort(nodeName+":5001"),
+		// Like Edgeshark's deployments; current Packetflix images don't even
+		// start without it.
+		run.WithCapAdd("DAC_READ_SEARCH"),
 	)...))
 	serviceAddr = packetflix.PublishedPort("5001").Any().String()
 	Expect(serviceAddr).To(HavePrefix(nodeName + ":"))
@@ -151,38 +162,58 @@ func runExtcap(args ...string) *gexec.Session {
 	return cli
 }
 
+// reloadArgs returns the plugin's args for reloading Wireshark's container
+// selector from the capture service at serviceURL, followed by args.
+func reloadArgs(serviceURL string, args ...string) []string {
+	return append([]string{
+		"--extcap-config", "--extcap-interface=mobyshark",
+		"--extcap-reload-option=container", "--dockerhosturl=" + serviceURL,
+	}, args...)
+}
+
+// captureArgs returns the plugin's args for capturing via the capture service
+// at serviceURL from the specified --container value into fifo, followed by
+// args.
+func captureArgs(serviceURL, container, fifo string, args ...string) []string {
+	return append([]string{
+		"--capture", "--extcap-interface=mobyshark",
+		"--dockerhosturl=" + serviceURL,
+		"--container=" + container,
+		"--fifo=" + fifo,
+	}, args...)
+}
+
 // reloadContainers returns the output of the plugin reloading Wireshark's
 // container selector, with the specified additional args.
 func reloadContainers(args ...string) []byte {
 	GinkgoHelper()
-	cli := runExtcap(append([]string{
-		"--extcap-config", "--extcap-interface=mobyshark",
-		"--extcap-reload-option=container", "--dockerhosturl=" + serviceURL(),
-	}, args...)...)
+	cli := runExtcap(reloadArgs(serviceURL(), args...)...)
 	Eventually(cli).WithTimeout(30 * time.Second).Should(gexec.Exit(0))
 	return cli.Out.Contents()
+}
+
+// containerValue returns the --container value of the named target in the
+// plugin's output from reloading Wireshark's container selector.
+func containerValue(out []byte, name string) string {
+	GinkgoHelper()
+	m := regexp.MustCompile(`\{value=([^}]*)\}\{display=` + regexp.QuoteMeta(name) + `\}`).
+		FindSubmatch(out)
+	Expect(m).NotTo(BeNil(), "no container selector value for %q", name)
+	return string(m[1])
 }
 
 // containerArg returns the --container value that Wireshark's container
 // selector offers for the named target.
 func containerArg(name string) string {
 	GinkgoHelper()
-	m := regexp.MustCompile(`\{value=([^}]*)\}\{display=` + regexp.QuoteMeta(name) + `\}`).
-		FindSubmatch(reloadContainers("--showcontainers"))
-	Expect(m).NotTo(BeNil(), "no container selector value for %q", name)
-	return string(m[1])
+	return containerValue(reloadContainers("--showcontainers"), name)
 }
 
 // runCapture starts capturing from the named target using the mobyshark extcap
 // interface, writing to the specified fifo.
 func runCapture(name, fifo string, args ...string) *gexec.Session {
 	GinkgoHelper()
-	return runExtcap(append([]string{
-		"--capture", "--extcap-interface=mobyshark",
-		"--dockerhosturl=" + serviceURL(),
-		"--container=" + containerArg(name),
-		"--fifo=" + fifo,
-	}, args...)...)
+	return runExtcap(captureArgs(serviceURL(), containerArg(name), fifo, args...)...)
 }
 
 // tempDir returns the path of a new temporary directory that gets removed after

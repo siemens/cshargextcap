@@ -10,9 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
-	"strings"
+	"sync/atomic"
 
 	"github.com/siemens/cshargextcap/cli/target"
 
@@ -85,22 +83,85 @@ var _ = Describe("packetflix extcap nif", func() {
 		Expect(target.NoPromiscuous(cmd)).To(BeTrue())
 	})
 
-	It("reports a capture service behind a login-protected reverse proxy as unauthorized", func() {
+	It("stops at a login-protected reverse proxy that isn't an Industrial Edge device", func() {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/html")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte("<html>please log in</html>"))
 		}))
 		DeferCleanup(srv.Close)
-		fifo := filepath.Join(GinkgoT().TempDir(), "fifo")
-		Expect(os.WriteFile(fifo, nil, 0o600)).To(Succeed())
 
 		var logs bytes.Buffer
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-		pfurl := "packetflix:ws://" + strings.TrimPrefix(srv.URL, "http://") + "/edgeshark/capture?container=" +
-			url.QueryEscape(`{"name":"foo","type":"docker","network-interfaces":["eth0"]}`) + "&nif=eth0"
-		Expect(pf.Capture(newTestCmd("--url="+pfurl, "--fifo="+fifo))).NotTo(BeZero())
-		Expect(logs.String()).To(MatchRegexp(`level=ERROR msg="cannot start capture" err=".*401 Unauthorized`))
+		Expect(pf.Capture(newTestCmd("--url="+packetflixURL(srv.URL), "--fifo="+newFifoFile()))).NotTo(BeZero())
+		Expect(logs.String()).To(And(
+			MatchRegexp(`level=ERROR msg="cannot discover targets" err=".*401 Unauthorized: `+
+				`host requires authentication \(not an Industrial Edge device\)`),
+			Not(ContainSubstring("cannot start capture"))))
 	})
+
+	It("logs in once for discovering targets and capturing", func() {
+		ied := newFakeIED()
+		p := &fakePrompter{}
+		Expect(capturePacketflix(newTestCmd("--url="+packetflixURL(ied.URL), "--fifo="+newFifoFile()),
+			authenticatorWith(p))).NotTo(BeZero(), "as the fake device never accepts capture connections")
+		Expect(p.requests.Load()).To(Equal(int32(1)))
+		Expect(ied.loginCount()).To(Equal(1))
+		token := ied.issuedToken()
+		Expect(ied.edgesharkRequests()).To(Equal([]edgesharkRequest{
+			{Path: "/edgeshark/discover/mobyshark"},
+			{Path: "/edgeshark/discover/mobyshark", Token: token},
+			{Path: "/edgeshark/capture", Token: token},
+		}))
+	})
+
+	It("doesn't capture when logging in fails", func() {
+		ied := newFakeIED()
+		var logs bytes.Buffer
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		Expect(capturePacketflix(newTestCmd("--url="+packetflixURL(ied.URL), "--fifo="+newFifoFile()),
+			authenticatorWith(&fakePrompter{cancel: true}))).NotTo(BeZero())
+		Expect(logs.String()).To(MatchRegexp(`level=ERROR msg="cannot discover targets" err="cannot log in to .*: login cancelled"`))
+		Expect(ied.edgesharkRequests()).To(Equal([]edgesharkRequest{{Path: "/edgeshark/discover/mobyshark"}}))
+	})
+
+	It("opens Wireshark's fifo before contacting the capture service", func() {
+		var requests atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		DeferCleanup(srv.Close)
+
+		Expect(pf.Capture(newTestCmd(
+			"--url="+packetflixURL(srv.URL), "--fifo=/nowhere/to/be/found"))).NotTo(BeZero())
+		Expect(requests.Load()).To(BeZero())
+	})
+
+	DescribeTable("doesn't try to capture without any response from the capture service",
+		func(serviceURL func() string) {
+			var logs bytes.Buffer
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			Expect(pf.Capture(newTestCmd(
+				"--url="+packetflixURL(serviceURL()), "--fifo="+newFifoFile(), "--timeout=1"))).NotTo(BeZero())
+			Expect(logs.String()).To(And(
+				MatchRegexp(`level=ERROR msg="no response from capture service"`),
+				Not(ContainSubstring("cannot start capture"))))
+		},
+		Entry("when refusing connections", func() string {
+			srv := httptest.NewServer(http.NotFoundHandler())
+			srv.Close()
+			return srv.URL
+		}),
+		Entry("when not answering in time", func() string {
+			release := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				<-release
+			}))
+			DeferCleanup(srv.Close)
+			DeferCleanup(func() { close(release) })
+			return srv.URL
+		}),
+	)
 
 })

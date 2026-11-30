@@ -7,15 +7,15 @@ sentences are documented in “Extcap Arguments” of the [Wireshark Developer's
 Guide] and in the [extcap(4)] manual page.
 
 Arguments are created using the constructor for the particular argument type,
-such as [SelectorArg] or [FlagArg], passing the CLI flag Wireshark will use
-to hand the argument's value to the extcap plugin. The remaining elements of an
-argument are then set fluently, keeping the order of the calls in the emitted
-sentence:
+such as [SelectorArg] or [FlagArg], passing the name of the CLI flag Wireshark
+will use to hand the argument's value to the extcap plugin, such as
+“container” for “--container”. The remaining elements of an argument are then
+set fluently, keeping the order of the calls in the emitted sentence:
 
 	args := map[int]extcapargs.ArgDef{
-		10: extcapargs.SelectorArg("--container").WithReload().
+		10: extcapargs.SelectorArg("container").WithReload().
 			Display("Containers").Placeholder("refresh"),
-		20: extcapargs.FlagArg("--noprom").
+		20: extcapargs.FlagArg("noprom").
 			Display("No promiscuous mode").Default(false),
 	}
 
