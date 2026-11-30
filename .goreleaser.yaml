@@ -108,6 +108,8 @@ archives:
     formats: [tar.gz]
     files:
       - README.md
+      # the logo the README shows.
+      - _media/csharg-icon-100x100-ltr.png
       - LICENSE
 
   # the Windows "binaries" are the installers built by post.sh.

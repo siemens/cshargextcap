@@ -5,11 +5,21 @@
             "label": "cshargextcap Go package documentation",
             "onAutoForward": "silent",
             "protocol": "http"
+        },
+        "3300": {
+            "label": "cshargextcap documentation (docsify)",
+            "onAutoForward": "silent",
+            "protocol": "http"
         }
     },
     "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
     "features": {
         "ghcr.io/devcontainers/features/node:2": {},
+        // serves the docsify documentation in _docs/ on port 3300.
+        "ghcr.io/thediveo/devcontainer-features/docsify:1": {
+            "port": "3300",
+            "docs-path": "_docs"
+        },
         "ghcr.io/devcontainers/features/go:1": {},
         "ghcr.io/thediveo/devcontainer-features/local-pkgsite:1": {
             "port": "6060"

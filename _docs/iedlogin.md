@@ -1,9 +1,3 @@
-<img align="right" width="100" height="100" src="../images/csharg-icon-100x100-ltr.png" style="padding: 0 0 1ex 0.8em">
-
-[![Siemens](https://img.shields.io/badge/github-siemens-009999?logo=github)](https://github.com/siemens)
-[![Industrial Edge](https://img.shields.io/badge/github-industrial%20edge-e39537?logo=github)](https://github.com/industrial-edge)
-[![Edgeshark](https://img.shields.io/badge/github-Edgeshark-003751?logo=github)](https://github.com/siemens/edgeshark)
-
 # Logging in to Industrial Edge Devices
 
 Edgeshark on an Industrial Edge device is reached through the device's reverse
@@ -24,7 +18,7 @@ fail with an error instead.
   container and capturing from it.
 
 Once logged in, you won't be asked again until the device ends your login
-session, see [Staying Logged In](#staying-logged-in).
+session, see [Staying Logged In](iedlogin?id=staying-logged-in).
 
 ## Login Dialogs
 
@@ -51,7 +45,7 @@ When you **cancel** a dialog:
 
 Stopping a capture in Wireshark also closes any open login dialog.
 
-> **🛈** If you log in to your device only through single sign-on (an external
+> [!NOTE] If you log in to your device only through single sign-on (an external
 > identity provider), you need a local device user with a password for
 > capturing: the plugin logs in like the device's login page does, using a
 > username and password.
@@ -59,7 +53,7 @@ Stopping a capture in Wireshark also closes any open login dialog.
 ## Staying Logged In
 
 After logging in, the plugin keeps the device's login in your OS keychain (see
-[Where Logins Are Stored](#where-logins-are-stored)) and uses it for all
+[Where Logins Are Stored](iedlogin?id=where-logins-are-stored)) and uses it for all
 further refreshes and captures, also in other Wireshark windows. Devices end
 login sessions after some time, and after some time without use. The plugin
 then asks you again; to keep captures from failing, it already does so shortly
@@ -103,8 +97,12 @@ you again. The entries are named after the device, such as
   reading and for storing a login. If you don't unlock it, the plugin asks for
   the device login instead, keeping it only until the plugin ends.
 - **macOS**: your login keychain, with the same labels; find them in the
-  "Keychain Access" app. After updating the plugin, macOS may ask whether
-  `cshargextcap` may access its keychain entry; choose "Always Allow".
+  "Keychain Access" app. After each update of the plugin, macOS asks once
+  whether `cshargextcap` may use its keychain entry, as the plugin isn't
+  signed by an identified developer, so macOS "cannot verify" it. Enter your
+  "login" keychain password, usually your macOS login password, and choose
+  "Always Allow". If you choose "Deny", the plugin can't use the stored login,
+  and asks you for the device login instead.
 - **Windows**: the Credential Manager, as the generic credentials
   `github.com/siemens/cshargextcap:https://<device>:443`, in Control Panel's
   "Credential Manager" under "Windows Credentials".
@@ -132,7 +130,7 @@ Then refresh the container list once more and log in; the capture then
 doesn't ask anymore, and `secret-tool search service
 github.com/siemens/cshargextcap` lists the stored login.
 
-With [debug logging](manual.md#troubleshooting), the plugin logs why it can't
+With [debug logging](troubleshooting), the plugin logs why it can't
 use the keyring, in lines with "cannot read stored login" or "cannot store
 login":
 
@@ -170,6 +168,6 @@ certificate validation", which then applies to logging in too.
 
 ## Troubleshooting
 
-With [debug logging](manual.md#troubleshooting) enabled, the plugin logs its
+With [debug logging](troubleshooting) enabled, the plugin logs its
 login steps, such as when a device requires a login and until when a login is
 valid. It never logs passwords, verification codes, or access tokens.
