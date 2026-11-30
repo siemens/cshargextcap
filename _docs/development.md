@@ -57,3 +57,8 @@ This documentation lives in the
 [_docs](https://github.com/siemens/cshargextcap/tree/main/_docs) directory
 as a [docsify](https://docsify.js.org) site. The dev container serves it on
 port 3300, reloading the browser on changes.
+
+The [docs](https://github.com/siemens/cshargextcap/blob/main/.github/workflows/docs.yaml)
+workflow publishes the documentation on GitHub Pages whenever changes to it
+reach the `main` branch; the repository's Pages source needs to be set to
+"GitHub Actions" for this.
