@@ -22,10 +22,11 @@ var _ = Describe("macOS keychain", func() {
 		key := testKey(store)
 		Expect(store.Set(ctx, key, []byte("secret"))).To(Succeed())
 		// Without “-w” or “-g”, the security tool shows only the attributes,
-		// so the keychain doesn't ask for allowing access.
+		// so the keychain doesn't ask for allowing access. The security tool
+		// shows the label as attribute 0x00000007 instead of “labl”.
 		Expect(string(Successful(exec.CommandContext(ctx, "security", "find-generic-password",
 			"-s", "github.com/siemens/cshargextcap", "-a", key).Output()))).To(
-			ContainSubstring(`"labl"<blob>="Industrial Edge device login for ` + key + ` (github.com/siemens/cshargextcap)"`))
+			ContainSubstring(`0x00000007 <blob>="Industrial Edge device login for ` + key + ` (github.com/siemens/cshargextcap)"`))
 	})
 
 	It("gives up when cancelled", func(ctx SpecContext) {
